@@ -1,6 +1,6 @@
 """Restore hash-verified MSYS2 packages from the checked-in lock file.
 
-Python 3.14+ supplies tar.zst support. No global MSYS2 installation is needed.
+Python 3.15+ supplies tar.zst support. No global MSYS2 installation is needed.
 """
 import hashlib,json,pathlib,tarfile,urllib.request
 ROOT=pathlib.Path(__file__).resolve().parents[1]

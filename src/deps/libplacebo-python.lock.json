@@ -14,8 +14,8 @@
   {
     "name": "markupsafe",
     "version": "3.0.4",
-    "filename": "markupsafe-3.0.4-cp314-cp314-win_amd64.whl",
-    "sha256": "c1bc67752d5f21013cfe430df4062441714eab79f65a6a05e01505957e9c35fe"
+    "filename": "markupsafe-3.0.4-cp315-cp315-win_amd64.whl",
+    "sha256": "d882a373d8093c2941e01291b7ced96e9cbe4781da9a7751ca7e6c70385e5214"
   },
   {
     "name": "meson",

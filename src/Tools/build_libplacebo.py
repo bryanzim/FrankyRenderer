@@ -1,6 +1,6 @@
 """Build the pinned upstream libplacebo locally; do not install/register a renderer.
 
-Requires Windows x64 and CPython 3.14. Compiler packages and Python wheels are
+Requires Windows x64 and CPython 3.15 or later. Compiler packages and Python wheels are
 verified against checked-in SHA-256 locks. No global toolchain is modified.
 The patches in deps/patches/libplacebo are applied to the verified source, in
 name order; each must apply exactly or the build stops.
@@ -88,8 +88,8 @@ def short_path(path):
 
 
 def main():
-    if sys.platform != "win32" or sys.version_info[:2] != (3, 14):
-        raise RuntimeError("The pinned libplacebo build tools require Windows x64 and CPython 3.14")
+    if sys.platform != "win32" or sys.version_info < (3, 15):
+        raise RuntimeError("The pinned libplacebo build tools require Windows x64 and CPython 3.15 or later")
     lock_paths = [ROOT / "deps" / name for name in (
         "libplacebo-source.lock.json", "libplacebo-build.lock.json", "libplacebo-python.lock.json")]
     source, tools, wheels = [json.loads(p.read_text()) for p in lock_paths]
@@ -121,13 +121,22 @@ def main():
     wheel_cache = WORK / "wheels"
     wheel_cache.mkdir(exist_ok=True)
     requirements = []
+    abi = f"cp{sys.version_info.major}{sys.version_info.minor}"
     for item in wheels:
+        filename = item["filename"]
+        sha256 = item["sha256"]
+        if item["name"] == "markupsafe":
+            filename = f"markupsafe-{item['version']}-{abi}-{abi}-win_amd64.whl"
+            if filename != item["filename"]:
+                raise RuntimeError(
+                    "The locked MarkupSafe wheel is for CPython 3.15; add a hash-locked wheel for " + abi
+                )
         release = json.load(urllib.request.urlopen(
             f"https://pypi.org/pypi/{item['name']}/{item['version']}/json", timeout=60))
-        match = next(p for p in release["urls"] if p["filename"] == item["filename"])
-        path = cached(match["url"], item["sha256"], item["filename"])
+        match = next(p for p in release["urls"] if p["filename"] == filename)
+        path = cached(match["url"], sha256, filename)
         shutil.copy2(path, wheel_cache / path.name)
-        requirements.append(f"{item['name']}=={item['version']} --hash=sha256:{item['sha256']}")
+        requirements.append(f"{item['name']}=={item['version']} --hash=sha256:{sha256}")
     requirement_file = WORK / "python-requirements.txt"
     requirement_file.write_text("\n".join(requirements) + "\n")
     subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--no-index",

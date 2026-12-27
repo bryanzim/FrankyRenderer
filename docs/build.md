@@ -1,6 +1,6 @@
 # Building FrankyRenderer
 
-Requirements: Windows x64, Visual Studio 2022 or later with Desktop development with C++, a Windows SDK containing `fxc.exe`, and **CPython 3.14 x64**.
+Requirements: Windows x64, Visual Studio 2022 or later with Desktop development with C++, a Windows SDK containing `fxc.exe`, and **CPython 3.15 x64 or later**.
 
 From the repository root, in a Visual Studio x64 developer shell:
 
