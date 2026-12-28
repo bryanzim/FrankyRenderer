@@ -27,14 +27,14 @@ template <std::size_t N> struct CharText<char[N]> : std::true_type
 {
     static constexpr std::size_t capacity{N};
 
-    [[nodiscard]] static const constexpr char* data(const char (&value)[N]) noexcept
+    [[nodiscard]] static const constexpr char* data(const char (&text)[N]) noexcept
     {
-        return value;
+        return text;
     }
 
-    [[nodiscard]] static constexpr char* data(char (&value)[N]) noexcept
+    [[nodiscard]] static constexpr char* data(char (&text)[N]) noexcept
     {
-        return value;
+        return text;
     }
 };
 
@@ -42,14 +42,14 @@ template <std::size_t N> struct CharText<std::array<char, N>> : std::true_type
 {
     static constexpr std::size_t capacity{N};
 
-    [[nodiscard]] static const constexpr char* data(const std::array<char, N>& value) noexcept
+    [[nodiscard]] static const constexpr char* data(const std::array<char, N>& text) noexcept
     {
-        return value.data();
+        return text.data();
     }
 
-    [[nodiscard]] static constexpr char* data(std::array<char, N>& value) noexcept
+    [[nodiscard]] static constexpr char* data(std::array<char, N>& text) noexcept
     {
-        return value.data();
+        return text.data();
     }
 };
 

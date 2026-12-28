@@ -312,7 +312,8 @@ class Direct2DFrame
 
     void MoveResize(const POINT point)
     {
-        MONITORINFO monitor{sizeof(monitor)};
+        MONITORINFO monitor{};
+        monitor.cbSize = sizeof(monitor);
         ::GetMonitorInfoW(::MonitorFromWindow(host, MONITOR_DEFAULTTONEAREST), &monitor);
         const int dpi{static_cast<int>(::GetDpiForWindow(host))};
         const LONG minWidth{std::min<LONG>(::MulDiv(760U, dpi, 96U), monitor.rcWork.right - monitor.rcWork.left)};
@@ -494,7 +495,8 @@ class Direct2DFrame
                                    FALSE,
                                    static_cast<DWORD>(::GetWindowLongPtrW(host, GWL_EXSTYLE)),
                                    dpi);
-        MONITORINFO monitor{sizeof(monitor)};
+        MONITORINFO monitor{};
+        monitor.cbSize = sizeof(monitor);
         ::GetMonitorInfoW(::MonitorFromWindow(host, MONITOR_DEFAULTTONEAREST), &monitor);
         const RECT work{monitor.rcWork};
         auto fitted{SettingsLayout::FitFrame({outer.right - outer.left, outer.bottom - outer.top},
@@ -761,7 +763,8 @@ class Direct2DFrame
         {
             const auto result{DefSubclassProc(h, msg, w, l)};
             const auto limits{reinterpret_cast<MINMAXINFO*>(l)};
-            MONITORINFO monitor{sizeof(monitor)};
+            MONITORINFO monitor{};
+            monitor.cbSize = sizeof(monitor);
             ::GetMonitorInfoW(::MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &monitor);
             const UINT dpi{::GetDpiForWindow(h)};
             limits->ptMinTrackSize = {

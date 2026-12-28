@@ -469,7 +469,7 @@ class Renderer final : public CBaseVideoRenderer,
     [[nodiscard]] HRESULT BreakConnect() override;
     [[nodiscard]] HRESULT EndFlush() override;
     // The source names the trigger in the opt-in diagnostic log.
-    void Repaint(const char* const source = "other");
+    void Repaint(const char* const reason = "other");
     std::uint64_t traceDrops{0U}, traceRepeats{0U}, traceGlitches{0U};
     // Tick of the last scheduled frame presented while running. A repaint
     // during active playback is left to the next scheduled frame.

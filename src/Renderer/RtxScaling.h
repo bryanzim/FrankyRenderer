@@ -763,8 +763,8 @@ class RtxScaling
                     return {};
                 }
             }
-            pl_frame picture{source};
-            picture.crop = PictureCrop(plan);
+            pl_frame converted{source};
+            converted.crop = PictureCrop(plan);
             auto prepared{PreparedFrame(plan, source.color)};
             prepared.planes[0].texture = pooled ? pooled->planes[0] : input;
             if (pooled)
@@ -775,7 +775,7 @@ class RtxScaling
             pl_render_params conversion{ConversionParams(options, mapping, plan.scaled)};
             conversion.hooks = hooks;
             conversion.num_hooks = hookCount;
-            const auto convert{[&]() { return pl_render_image(converter, &picture, &prepared, &conversion); }};
+            const auto convert{[&]() { return pl_render_image(converter, &converted, &prepared, &conversion); }};
             if (!compileGate.Ready(gpu, converter, hookKey, convert))
             {
                 compiling = true;
@@ -801,7 +801,7 @@ class RtxScaling
                 conversion.hooks = nullptr;
                 conversion.num_hooks = 0;
                 pl_renderer_flush_cache(converter);
-                rendered = pl_render_image(converter, &picture, &prepared, &conversion);
+                rendered = pl_render_image(converter, &converted, &prepared, &conversion);
             }
             if (!rendered)
             {

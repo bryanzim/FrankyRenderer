@@ -962,7 +962,7 @@ class Direct2DHostWindow
     void Render();
     void OnLButtonDown(const float x, const float y);
     void OnMouseMove(const float x, const float y, const WPARAM flags);
-    void OnLButtonUp([[maybe_unused]] float x, [[maybe_unused]] float y);
+    void OnLButtonUp([[maybe_unused]] const float x, [[maybe_unused]] const float y);
     void OnMouseWheel(const short delta, const float x, const float y);
     void RehoverAfterScroll();
     void OnChar(const wchar_t ch);
@@ -1007,7 +1007,8 @@ MenuColorPicker(const wchar_t* const name, const wchar_t* const help, const Menu
                 colors.fill(RGB(255, 255, 255));
                 return colors;
             }();
-            CHOOSECOLORW picker{sizeof(picker)};
+            CHOOSECOLORW picker{};
+            picker.lStructSize = sizeof(picker);
             picker.hwndOwner = owner;
             picker.rgbResult = MenuColorRef(initial);
             picker.lpCustColors = recent.data();
@@ -1081,14 +1082,14 @@ MenuColorPicker(const wchar_t* const name, const wchar_t* const help, const Menu
             if (card.title.starts_with(L"Custom:") && !roleAdded)
             {
                 D2DCard role{
-                    CustomRoleCard, L"The custom filter settings below apply to the selected scaler role.", {}};
+                    CustomRoleCard, L"The custom filter settings below apply to the selected scaler role.", {}, {}};
                 D2DControl c;
                 c.name = L"Role";
                 c.desc = L"Scaler role whose custom filter is edited.";
                 c.kind = ControlKind::Choice;
                 for (int i{0}; i < static_cast<int>(std::size(ScalingLabels)); ++i)
                 {
-                    c.choices.push_back({i, ScalingLabels[i]});
+                    c.choices.push_back({i, ScalingLabels[i], {}, true});
                 }
                 c.get = [] { return static_cast<float>(g_customRole); };
                 c.set = [](const float v) { g_customRole = static_cast<int>(v); };
@@ -1102,7 +1103,7 @@ MenuColorPicker(const wchar_t* const name, const wchar_t* const help, const Menu
         }
     }
     {
-        D2DCard look{L"Menu Appearance", L"Look and behaviour of this settings window. Applies immediately.", {}};
+        D2DCard look{L"Menu Appearance", L"Look and behaviour of this settings window. Applies immediately.", {}, {}};
         const auto choice{[](const wchar_t* const name,
                              const wchar_t* const desc,
                              const auto& names,
@@ -1115,7 +1116,7 @@ MenuColorPicker(const wchar_t* const name, const wchar_t* const help, const Menu
                               c.kind = ControlKind::Choice;
                               for (int i{0}; i < static_cast<int>(std::size(names)); ++i)
                               {
-                                  c.choices.push_back({i, names[i]});
+                                  c.choices.push_back({i, names[i], {}, true});
                               }
                               c.get = [field] { return static_cast<float>(*field); };
                               c.set = [theme](const float v)
@@ -1183,11 +1184,11 @@ MenuColorPicker(const wchar_t* const name, const wchar_t* const help, const Menu
             c.name = L"Language";
             c.desc = L"Language of this settings window. Automatic follows Windows; missing translations show English.";
             c.kind = ControlKind::Choice;
-            c.choices.push_back({0, L"Automatic (Windows)"});
-            c.choices.push_back({1, L"English"});
+            c.choices.push_back({0, L"Automatic (Windows)", {}, true});
+            c.choices.push_back({1, L"English", {}, true});
             for (int i{2}; i < static_cast<int>(languages->size()); ++i)
             {
-                c.choices.push_back({i, MenuTranslation::NativeName((*languages)[i])});
+                c.choices.push_back({i, MenuTranslation::NativeName((*languages)[i]), {}, true});
             }
             c.get = [languages]
             {
@@ -3077,11 +3078,11 @@ void Direct2DHostWindow::Render()
                 // Find selected label
                 const int curChoice{static_cast<int>(ctrl.Value())};
                 std::wstring curText{L"Select..."};
-                for (auto& item : ctrl.choices)
+                for (auto& choiceItem : ctrl.choices)
                 {
-                    if (item.value == curChoice)
+                    if (choiceItem.value == curChoice)
                     {
-                        curText = item.label;
+                        curText = choiceItem.label;
                         break;
                     }
                 }
@@ -3577,7 +3578,8 @@ void Direct2DHostWindow::TransferIni(const bool importing)
     }
     std::array<wchar_t, 32768U> path{};
     ::wcscpy_s(path.data(), path.size(), L"Settings.ini");
-    OPENFILENAMEW dialog{sizeof(dialog)};
+    OPENFILENAMEW dialog{};
+    dialog.lStructSize = sizeof(dialog);
     dialog.hwndOwner = m_hwnd;
     dialog.lpstrFile = path.data();
     dialog.nMaxFile = static_cast<DWORD>(path.size());
@@ -4885,7 +4887,7 @@ void Direct2DHostWindow::OnLButtonDown(const float x, const float y)
             m_searchFocused = false;
             if (h.type == HitRegion::Toggle)
             {
-                c->set(c->Value() ? 0 : 1);
+                c->set(c->Value() ? 0.f : 1.f);
                 Changed();
             }
             else if (h.type == HitRegion::ResetValue)
@@ -5099,7 +5101,7 @@ void Direct2DHostWindow::OnMouseMove(const float x, const float y, const WPARAM 
     }
 }
 
-void Direct2DHostWindow::OnLButtonUp(const [[maybe_unused]] float x, const [[maybe_unused]] float y)
+void Direct2DHostWindow::OnLButtonUp([[maybe_unused]] const float x, [[maybe_unused]] const float y)
 {
     if (m_stepControl)
     {
@@ -5796,7 +5798,8 @@ HWND Direct2DSettingsHost::Create(const HWND parent,
                          reinterpret_cast<LPCWSTR>(&Direct2DSettingsHost::Create),
                          &hInstance);
 
-    WNDCLASSEXW wc{sizeof(wc)};
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
     wc.style = CS_DBLCLKS;
     wc.lpfnWndProc = Direct2DHostWindow::WndProc;
     wc.hInstance = hInstance;

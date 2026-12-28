@@ -423,7 +423,7 @@ class PresentLead
         {
             quietSince = now;
         }
-        if ((automatic > 1U) && (now - quietSince >= 60000U))
+        if ((automatic > 1) && (now - quietSince >= 60000U))
         {
             --automatic;
             quietSince = now;

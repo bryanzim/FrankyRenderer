@@ -109,7 +109,8 @@ int main()
         const int result{popup.Show(page, {80, 80, 300, 110}, scale)};
         ::KillTimer(nullptr, timer);
         const int expected{scenario == 4 ? 3 : (scenario >= 1) && (scenario <= 5) ? -1 : 29};
-        WNDCLASSEXW wc{sizeof(wc)};
+        WNDCLASSEXW wc{};
+        wc.cbSize = sizeof(wc);
         const bool leakedClass{::GetClassInfoExW(::GetModuleHandleW(nullptr), L"FrankyChoicePopup", &wc) != FALSE};
         if ((result != expected) || !timerRan || !inputPassed || (::GetFocus() != page) || ::GetCapture() ||
             popup.window || leakedClass)

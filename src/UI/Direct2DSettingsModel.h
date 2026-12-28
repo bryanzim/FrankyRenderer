@@ -1135,7 +1135,8 @@ inline void D2DResetMappingLegacy(PlaceboSettings& s, const int i)
                               }
                               std::array<wchar_t, 1024U> path{};
                               ::wcscpy_s(path.data(), path.size(), target);
-                              OPENFILENAMEW dialog{sizeof(dialog)};
+                              OPENFILENAMEW dialog{};
+                              dialog.lStructSize = sizeof(dialog);
                               dialog.hwndOwner = owner;
                               dialog.lpstrFile = path.data();
                               dialog.nMaxFile = static_cast<DWORD>(path.size());
@@ -1360,11 +1361,11 @@ inline void D2DResetMappingLegacy(PlaceboSettings& s, const int i)
             c.controls.push_back(std::move(position));
         }
     }
-    for (auto& page : pages)
+    for (auto& entryPage : pages)
     {
-        for (auto& card : page.cards)
+        for (auto& entryCard : entryPage.cards)
         {
-            for (auto& c : card.controls)
+            for (auto& c : entryCard.controls)
             {
                 if (c.desc.empty())
                 {

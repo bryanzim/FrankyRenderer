@@ -106,7 +106,7 @@ class XySubBridge
 
     // Draws the subtitles for one presented picture into the bound overlay
     // target. "inverted" is the host callback's inverted-alpha target.
-    [[nodiscard]] HRESULT Paint(ID3D11Device* const device,
+    [[nodiscard]] HRESULT Paint(ID3D11Device* const gpu,
                                 ID3D11DeviceContext* const context,
                                 const int width,
                                 const int height,
@@ -156,7 +156,7 @@ class XySubBridge
         {
             return S_FALSE;
         }
-        const HRESULT hr{Prepare(device)};
+        const HRESULT hr{Prepare(gpu)};
         if (FAILED(hr))
         {
             return hr;
@@ -284,14 +284,14 @@ class XySubBridge
     }
 
   private:
-    [[nodiscard]] HRESULT Prepare(ID3D11Device* const device)
+    [[nodiscard]] HRESULT Prepare(ID3D11Device* const gpu)
     {
-        if ((this->device.Get() == device) && blend)
+        if ((this->device.Get() == gpu) && blend)
         {
             return S_OK;
         }
         bitmaps.clear();
-        this->device = device;
+        this->device = gpu;
         vertexShader.Reset();
         pixelShader.Reset();
         layout.Reset();
@@ -300,17 +300,17 @@ class XySubBridge
         blend.Reset();
         invertedBlend.Reset();
         rasterizer.Reset();
-        HRESULT hr{device->CreateVertexShader(OverlayVS, sizeof(OverlayVS), nullptr, &vertexShader)};
+        HRESULT hr{gpu->CreateVertexShader(OverlayVS, sizeof(OverlayVS), nullptr, &vertexShader)};
         if (SUCCEEDED(hr))
         {
-            hr = device->CreatePixelShader(OverlayPS, sizeof(OverlayPS), nullptr, &pixelShader);
+            hr = gpu->CreatePixelShader(OverlayPS, sizeof(OverlayPS), nullptr, &pixelShader);
         }
         if (SUCCEEDED(hr))
         {
             const std::array<D3D11_INPUT_ELEMENT_DESC, 2U> elements{
                 {{"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
                  {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0}}};
-            hr = device->CreateInputLayout(elements.data(), 2U, OverlayVS, sizeof(OverlayVS), &layout);
+            hr = gpu->CreateInputLayout(elements.data(), 2U, OverlayVS, sizeof(OverlayVS), &layout);
         }
         if (SUCCEEDED(hr))
         {
@@ -319,7 +319,7 @@ class XySubBridge
             buffer.Usage = D3D11_USAGE_DYNAMIC;
             buffer.BindFlags = D3D11_BIND_VERTEX_BUFFER;
             buffer.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-            hr = device->CreateBuffer(&buffer, nullptr, &vertices);
+            hr = gpu->CreateBuffer(&buffer, nullptr, &vertices);
         }
         if (SUCCEEDED(hr))
         {
@@ -327,7 +327,7 @@ class XySubBridge
             sample.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
             sample.AddressU = sample.AddressV = sample.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
             sample.MaxLOD = D3D11_FLOAT32_MAX;
-            hr = device->CreateSamplerState(&sample, &sampler);
+            hr = gpu->CreateSamplerState(&sample, &sampler);
         }
         if (SUCCEEDED(hr))
         {
@@ -343,11 +343,11 @@ class XySubBridge
             target.DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
             target.BlendOpAlpha = D3D11_BLEND_OP_ADD;
             target.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-            hr = device->CreateBlendState(&desc, &blend);
+            hr = gpu->CreateBlendState(&desc, &blend);
             if (SUCCEEDED(hr))
             {
                 target.SrcBlendAlpha = D3D11_BLEND_ZERO;
-                hr = device->CreateBlendState(&desc, &invertedBlend);
+                hr = gpu->CreateBlendState(&desc, &invertedBlend);
             }
         }
         if (SUCCEEDED(hr))
@@ -357,7 +357,7 @@ class XySubBridge
             desc.CullMode = D3D11_CULL_NONE;
             desc.ScissorEnable = TRUE;
             desc.DepthClipEnable = TRUE;
-            hr = device->CreateRasterizerState(&desc, &rasterizer);
+            hr = gpu->CreateRasterizerState(&desc, &rasterizer);
         }
         if (FAILED(hr))
         {

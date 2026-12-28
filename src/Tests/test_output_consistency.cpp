@@ -119,7 +119,7 @@ HWND g_window{nullptr};
                 data[row * Width + x] = Y;
             }
         }
-        for (int row{0}; row < Height / 2U; ++row)
+        for (int row{0}; row < Height / 2; ++row)
         {
             for (int x{p * PatchWidth / 2}; x < (p + 1) * PatchWidth / 2; ++x)
             {

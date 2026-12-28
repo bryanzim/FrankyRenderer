@@ -685,7 +685,8 @@ DWORD WINAPI VideoWindow::WindowThread(void* const context)
     auto& self{*static_cast<VideoWindow*>(context)};
     // A new thread can inherit its creator's wait cursor. Initialize its own
     // queue from the currently displayed cursor before attaching to the host.
-    CURSORINFO cursor{sizeof(cursor)};
+    CURSORINFO cursor{};
+    cursor.cbSize = sizeof(cursor);
     if (::GetCursorInfo(&cursor))
     {
         ::SetCursor((cursor.flags & CURSOR_SHOWING) ? cursor.hCursor : nullptr);
@@ -1659,7 +1660,7 @@ struct ControlTarget
         out += "duration=" + (r.Playing() && (length > 0) ? seconds(length) : "") + "\n";
         // Hidden Ctrl+J is filled in with the next pictures.
         auto text{r.backend.StatisticsSnapshot()};
-        for (int i{0}; text.empty() && r.Playing() && (state == State_Running) && (i < 20U); ++i)
+        for (int i{0}; text.empty() && r.Playing() && (state == State_Running) && (i < 20); ++i)
         {
             ::Sleep(20);
             text = r.backend.StatisticsSnapshot();
@@ -3108,10 +3109,10 @@ HRESULT Renderer::ReceivePicture(IMediaSample* sample)
             }
         }
         DropHdrMetadataOfSdr(input.frame);
-        const auto source{dv.SourceInfo()};
-        if (source.present)
+        const auto dvSource{dv.SourceInfo()};
+        if (dvSource.present)
         {
-            input.frame.dvSource = source;
+            input.frame.dvSource = dvSource;
         }
         input.start = start;
         input.stop = stop;
@@ -3517,10 +3518,10 @@ HRESULT Renderer::ScheduleOnRefresh(IMediaSample* const sample,
     // The reference clock wakes this thread with up to a refresh of jitter;
     // wake early and meet the refresh on the performance counter instead.
     presentQpc -= 1.5 * period;
-    const auto target{static_cast<REFERENCE_TIME>(std::llround(streamNow + (presentQpc - qpcNow) / perUnit))};
-    *start = target;
-    *stop = target + static_cast<REFERENCE_TIME>(std::llround(period / perUnit));
-    return target > streamNow ? S_FALSE : S_OK;
+    const auto presentAt{static_cast<REFERENCE_TIME>(std::llround(streamNow + (presentQpc - qpcNow) / perUnit))};
+    *start = presentAt;
+    *stop = presentAt + static_cast<REFERENCE_TIME>(std::llround(period / perUnit));
+    return presentAt > streamNow ? S_FALSE : S_OK;
 }
 
 // Without Smooth Motion a frame used to render when its time came and reach
@@ -3606,10 +3607,10 @@ HRESULT Renderer::ScheduleFrameOnRefresh(IMediaSample* const sample,
     // Render one frame duration, at least one refresh and at most 100 ms,
     // ahead of the present.
     const double ahead{(std::min)((std::max)(duration, period), 0.1 * frequency.QuadPart)};
-    const auto target{static_cast<REFERENCE_TIME>(std::llround(streamNow + (presentQpc - ahead - qpcNow) / perUnit))};
-    *start = target;
-    *stop = (std::max)(target + 1U, static_cast<REFERENCE_TIME>(until));
-    return target > streamNow ? S_FALSE : S_OK;
+    const auto presentAt{static_cast<REFERENCE_TIME>(std::llround(streamNow + (presentQpc - ahead - qpcNow) / perUnit))};
+    *start = presentAt;
+    *stop = (std::max)(presentAt + 1U, static_cast<REFERENCE_TIME>(until));
+    return presentAt > streamNow ? S_FALSE : S_OK;
 }
 
 void Renderer::ExcludeWait(const std::int64_t begin)
@@ -3828,10 +3829,10 @@ HRESULT Renderer::DoRenderSample(IMediaSample* const sample)
     }
     if (!field)
     {
-        const auto source{dv.SourceInfo()};
-        if (source.present)
+        const auto dvSource{dv.SourceInfo()};
+        if (dvSource.present)
         {
-            frame.dvSource = source;
+            frame.dvSource = dvSource;
         }
     }
     if (!field && (!(sideDataLogged & 32) || (side.dovi && !(sideDataLogged & 64))))
@@ -3846,7 +3847,7 @@ HRESULT Renderer::DoRenderSample(IMediaSample* const sample)
               frame.color.hdr.max_pq_y,
               frame.color.hdr.avg_pq_y);
     }
-    if (!field && (!(sideDataLogged & 8) || side.dynamic && !(sideDataLogged & 16)))
+    if (!field && (!(sideDataLogged & 8) || (side.dynamic && !(sideDataLogged & 16))))
     {
         sideDataLogged |= 8 | (side.dynamic ? 16 : 0);
         Trace("HDR10+ side data: result=%08lX bytes=%zu available=%d used=%d scene_max=%.2f/%.2f/%.2f scene_avg=%.2f "
@@ -4338,16 +4339,16 @@ void Renderer::RunShortcut(const int index)
         {
             // Any menu setting, through the same controls the menu shows.
             auto pages{BuildD2DPages(edit)};
-            auto* const control{CustomShortcuts::Apply(pages, entry)};
-            if (!control)
+            auto* const applied{CustomShortcuts::Apply(pages, entry)};
+            if (!applied)
             {
                 return;
             }
             // Shader settings name their shader: "AMD CAS: On".
-            const auto value{Tr(CustomShortcuts::ValueText(*control, control->Value()))};
+            const auto value{Tr(CustomShortcuts::ValueText(*applied, applied->Value()))};
             message = entry.name == L"On/Off"    ? Tr(entry.card) + L": " + value
-                      : entry.page == L"Shaders" ? Tr(entry.card) + L" › " + Tr(control->name) + L": " + value
-                                                 : Tr(control->name) + L": " + value;
+                      : entry.page == L"Shaders" ? Tr(entry.card) + L" › " + Tr(applied->name) + L": " + value
+                                                 : Tr(applied->name) + L": " + value;
         }
         else if (action == Action::Quality)
         {
@@ -4358,11 +4359,11 @@ void Renderer::RunShortcut(const int index)
             {
                 SaveCustomQuality(key, edit);
             } // keep your own values for "Custom"
-            PlaceboSettings custom;
+            PlaceboSettings customQuality;
             int next{current < 0 ? 0 : current + 1};
-            if ((next == static_cast<int>(std::size(QualityPresets))) && LoadCustomQuality(key, custom))
+            if ((next == static_cast<int>(std::size(QualityPresets))) && LoadCustomQuality(key, customQuality))
             {
-                CopyQualitySettings(custom, edit);
+                CopyQualitySettings(customQuality, edit);
                 message = Tr(L"Quality") + L": " + Tr(L"Custom");
             }
             else
@@ -4412,7 +4413,7 @@ void Renderer::RunShortcut(const int index)
     }
 }
 
-void Renderer::Repaint(const char* const source)
+void Renderer::Repaint(const char* const reason)
 {
     // During playback the next scheduled frame follows within one display
     // period and already renders at the new size, monitor and settings. An
@@ -4428,9 +4429,9 @@ void Renderer::Repaint(const char* const source)
         const auto since{now - std::max(last, lastStillRepaint.load())};
         if (since < StillPictureMs)
         {
-            if (std::strcmp(source, "statistics"))
+            if (std::strcmp(reason, "statistics"))
             {
-                Trace("Repaint during playback left to the next frame: %s", source);
+                Trace("Repaint during playback left to the next frame: %s", reason);
             }
             stillDeferredAt = last;
             if (window && window->WindowExists())
@@ -5928,10 +5929,10 @@ void Renderer::UpdateContentProfile(IPin* const peer)
                 {
                     info.pGraph->Release();
                 }
-                ComPtr<IFileSourceFilter> source;
+                ComPtr<IFileSourceFilter> fileSource;
                 Trace("Content profile: no file path; graph filter %ls file source=%d",
                       info.achName,
-                      SUCCEEDED(filter.As(&source)));
+                      SUCCEEDED(filter.As(&fileSource)));
                 filter.Reset();
             }
         }

@@ -77,7 +77,7 @@ int main()
     {
         for (int x{0}; x < 64; ++x)
         {
-            data[y * 64U + x] = x < 32U ? 235U : 16U;
+            data[y * 64 + x] = x < 32 ? 235U : 16U;
         }
     }
     Check(SUCCEEDED(b.Upload(f, data.data(), data.size())), "SDR source");

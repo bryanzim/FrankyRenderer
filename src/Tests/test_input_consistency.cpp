@@ -511,7 +511,7 @@ RenderPaddedEdge(const Source& s, const RenderSettings& settings, const int pad,
     const int wide{Width + pad}, wideStride{wide * l.bytes};
     std::vector<std::uint8_t> padded(static_cast<std::size_t>(wideStride) * Height * 3U / 2U);
     const std::uint32_t black{16U << (l.depth - 8U)}, extreme{(1U << l.depth) - 1U};
-    for (int y{0}; y < Height * 3U / 2U; ++y)
+    for (int y{0}; y < Height * 3 / 2; ++y)
     {
         std::memcpy(padded.data() + static_cast<std::size_t>(y) * wideStride,
                     data.data() + static_cast<std::size_t>(y) * stride,

@@ -625,16 +625,16 @@ struct PlaceboBackend::State
         static_cast<State*>(opaque)->Pass(level, message);
     }
 
-    void Pass(const int level, const char* const message)
+    void Pass(const int level, const char* const text)
     {
         if (level <= PL_LOG_ERR)
         {
             std::lock_guard guard(errorLock);
-            error = message;
+            error = text;
         }
-        ::OutputDebugStringA(message);
+        ::OutputDebugStringA(text);
         ::OutputDebugStringA("\n");
-        Trace("libplacebo: %s", message);
+        Trace("libplacebo: %s", text);
     }
 
     [[nodiscard]] explicit State()
@@ -755,11 +755,11 @@ struct PlaceboBackend::State
         }
         // The chroma plane follows the luma rows of the mapped texture.
         const auto chroma{out + static_cast<std::size_t>(mapped.RowPitch) * frame.height};
-        const auto source{data + static_cast<std::size_t>(stride) * frame.height};
+        const auto chromaPlane{data + static_cast<std::size_t>(stride) * frame.height};
         for (int y{0}; y < frame.height / 2; ++y)
         {
             std::memcpy(chroma + static_cast<std::size_t>(y) * mapped.RowPitch,
-                        source + static_cast<std::size_t>(y) * stride,
+                        chromaPlane + static_cast<std::size_t>(y) * stride,
                         row);
         }
         immediate->Unmap(semiPlanarUpload.Get(), 0);
@@ -2175,12 +2175,12 @@ struct PlaceboBackend::State
         if ((statisticsDropped >= 0) || presentation.haveCounters)
         {
             // Only the counts that are not zero are coloured.
-            auto drops{statisticsDropped >= 0 ? DropTotal() : 0U};
+            auto dropCount{statisticsDropped >= 0 ? DropTotal() : 0U};
             const auto mark{[](const bool problem, const wchar_t* const code) { return problem ? code : L"\x02w"; }};
             auto& value{row(L"Drops")};
             if (statisticsDropped >= 0)
             {
-                value << mark(drops > 0, L"\x02r") << drops << L" dropped" << L"\x02w";
+                value << mark(dropCount > 0, L"\x02r") << dropCount << L" dropped" << L"\x02w";
             }
             if (presentation.haveCounters)
             {
@@ -2651,7 +2651,7 @@ struct PlaceboBackend::State
     // colours (built-in hooks such as output gamma stay), while the shaders
     // it needs compile in the background. Its few small shaders hardly depend
     // on the size: compiled in place, once.
-    [[nodiscard]] bool DrawPlainly(const pl_frame& image,
+    [[nodiscard]] bool DrawPlainly(const pl_frame& frame,
                                    const pl_frame& target,
                                    const pl_render_params& full,
                                    const pl_hook* const* kept,
@@ -2679,7 +2679,7 @@ struct PlaceboBackend::State
         simple.info_callback = nullptr;
         simple.info_priv = nullptr;
         simple.dynamic_constants = true;
-        return pl_render_image(simpleRenderer, &image, &target, &simple);
+        return pl_render_image(simpleRenderer, &frame, &target, &simple);
     }
 
     [[nodiscard]] bool Render(pl_frame& target,
@@ -3057,7 +3057,7 @@ struct PlaceboBackend::State
                     std::copy(originals.begin(), originals.end(), mix);
                 }
             }
-        } processed{image, mixFrames.data(), image};
+        } processed{image, mixFrames.data(), image, {}, false};
 
         statisticsField = image.field;
         // The switches only take effect when the NVIDIA app has the feature on;
@@ -3420,7 +3420,7 @@ struct PlaceboBackend::State
                 sampleKey = (sampleKey ^ static_cast<std::uint64_t>(v)) * 0x100000001b3ULL;
             }
             imageAnalysis.Begin(
-                d3d, context.Get(), window, sampleKey, mixing && settings.smoothMotion && (mixCount > 1U));
+                d3d, context.Get(), window, sampleKey, mixing && settings.smoothMotion && (mixCount > 1));
             analysisHooks[analysisCount++] = imageAnalysis.Observer();
             if (auto* const ramp{imageAnalysis.Ramp(target.color, target.repr)})
             {
@@ -3440,9 +3440,9 @@ struct PlaceboBackend::State
             hookIds[users++] = id;
             // SSimDownscaler is tuned for gamma light (mpv: linear-downscaling=no);
             // in linear light it overshoots into ringing.
-            const float source{pl_rect_w(image.crop) * pl_rect_h(image.crop)},
+            const float sourceArea{pl_rect_w(image.crop) * pl_rect_h(image.crop)},
                 output{pl_rect_w(target.crop) * pl_rect_h(target.crop)};
-            if (IsSsimDownscaler(ShaderCatalog[id].file) && (std::abs(output) < std::abs(source)))
+            if (IsSsimDownscaler(ShaderCatalog[id].file) && (std::abs(output) < std::abs(sourceArea)))
             {
                 params.disable_linear_scaling = true;
             }
@@ -3953,7 +3953,7 @@ struct PlaceboBackend::State
             if ((settings.motionThreshold > 0) && (mix.num_frames > 1) && params.frame_mixer &&
                 (params.frame_mixer->kernel == &pl_filter_function_oversample))
             {
-                int count{0};
+                int keptCount{0};
                 for (int i{0}; i < mix.num_frames; ++i)
                 {
                     const double start{std::max(mixTimes[i], 0.)},
@@ -3962,13 +3962,13 @@ struct PlaceboBackend::State
                     {
                         continue;
                     }
-                    frames[count] = frames[i];
-                    signatures[count] = signatures[i];
-                    kept[count++] = mixTimes[i];
+                    frames[keptCount] = frames[i];
+                    signatures[keptCount] = signatures[i];
+                    kept[keptCount++] = mixTimes[i];
                 }
-                if (count)
+                if (keptCount)
                 {
-                    mix.num_frames = count;
+                    mix.num_frames = keptCount;
                     mix.timestamps = kept.data();
                 }
             }
@@ -4331,7 +4331,12 @@ void PlaceboBackend::SetProcAmp(const float brightness, const float contrast, co
     else
     {
         state->procAmp = pl_color_adjustment{
-            .brightness = brightness, .contrast = contrast, .saturation = saturation, .hue = hue, .gamma = 1.f};
+            .brightness = brightness,
+            .contrast = contrast,
+            .saturation = saturation,
+            .hue = hue,
+            .gamma = 1.f,
+            .temperature = 0.f};
     }
     if (state->renderer && state->options && state->options->params.preserve_mixing_cache)
     {
@@ -4948,8 +4953,9 @@ HRESULT PlaceboBackend::Present(const bool holdSwap)
         return S_FALSE;
     }
     const auto monitor{::MonitorFromWindow(s.window, MONITOR_DEFAULTTONEAREST)};
-    const int hdrInput{1U | (pl_color_space_is_hdr(&s.image.color) ? 2U : 0U) |
-                       (s.settings.rtxHdr && (s.nvidiaApp.TrueHdr() != NvidiaAppSettings::State::Off) ? 4U : 0U)};
+    const int hdrInput{static_cast<int>(
+        1U | (pl_color_space_is_hdr(&s.image.color) ? 2U : 0U) |
+        (s.settings.rtxHdr && (s.nvidiaApp.TrueHdr() != NvidiaAppSettings::State::Off) ? 4U : 0U))};
     if ((s.displayHdrInput.exchange(hdrInput) != hdrInput) && s.displayHdrListener)
     {
         s.displayHdrListener();

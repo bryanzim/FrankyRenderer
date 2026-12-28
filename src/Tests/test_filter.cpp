@@ -1,4 +1,6 @@
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #pragma comment(lib, "mfuuid.lib")
 
 #include "Renderer/Diagnostics.h"
@@ -970,7 +972,7 @@ class PatternStream final : public CSourceStream
         if (textureFormat == DXGI_FORMAT_NV12)
         {
             std::fill_n(bytes, 64U * 64U, static_cast<BYTE>(90U));
-            for (int i{64 * 64U}; i < 64 * 64U * 3U / 2U; i += 2U)
+            for (unsigned i{64U * 64U}; i < 64U * 64U * 3U / 2U; i += 2U)
             {
                 bytes[i] = 48U;
                 bytes[i + 1U] = 210U;
@@ -981,7 +983,7 @@ class PatternStream final : public CSourceStream
             const unsigned factor{textureFormat == DXGI_FORMAT_P016 ? 257U : 256U};
             const auto data{reinterpret_cast<std::uint16_t*>(bytes)};
             std::fill_n(data, 64U * 64U, static_cast<std::uint16_t>(90U * factor));
-            for (int i{64 * 64U}; i < 64 * 64U * 3U / 2U; i += 2U)
+            for (unsigned i{64U * 64U}; i < 64U * 64U * 3U / 2U; i += 2U)
             {
                 data[i] = static_cast<std::uint16_t>(48U * factor);
                 data[i + 1U] = static_cast<std::uint16_t>(210U * factor);
@@ -1162,7 +1164,7 @@ static LRESULT CALLBACK VideoOwnerTestProcedure(const HWND hwnd, const UINT mess
     std::atomic<bool> passed{true};
     for (int episode{0}; episode < 4; ++episode)
     {
-        const HWND expected{episode < 2U ? host : other};
+        const HWND expected{episode < 2 ? host : other};
         ::SetActiveWindow(expected);
         ::SetFocus(expected);
         std::atomic<bool> done{false}, closeHost{false}, hostClosed{false};
@@ -1228,7 +1230,8 @@ static LRESULT CALLBACK VideoOwnerTestProcedure(const HWND hwnd, const UINT mess
                     }
                     const auto verify{[&](const char* const stage)
                                       {
-                                          GUITHREADINFO gui{sizeof(gui)};
+                                          GUITHREADINFO gui{};
+                                          gui.cbSize = sizeof(gui);
                                           if (!::GetGUIThreadInfo(playerThread, &gui) || (gui.hwndActive != expected) ||
                                               (gui.hwndFocus != expected))
                                           {
@@ -1715,11 +1718,12 @@ int wmain(int argc, wchar_t** argv)
         }
         std::puts("PASS editing an inactive display persists all settings without changing active playback");
     }
-    if (const char* mixer{::getenv("PLACEBO_TEST_MIXER")})
+    std::array<char, 64U> mixer{};
+    if (::GetEnvironmentVariableA("PLACEBO_TEST_MIXER", mixer.data(), static_cast<DWORD>(mixer.size())))
     {
-        ::strcpy_s(settings.scaling.filters[4].filter.data(), settings.scaling.filters[4].filter.size(), mixer);
+        ::strcpy_s(settings.scaling.filters[4].filter.data(), settings.scaling.filters[4].filter.size(), mixer.data());
     }
-    if (::getenv("PLACEBO_TEST_DEBAND"))
+    if (::GetEnvironmentVariableA("PLACEBO_TEST_DEBAND", nullptr, 0))
     {
         settings.deband = TRUE;
         settings.debandGrain = 0;
@@ -2185,13 +2189,14 @@ int wmain(int argc, wchar_t** argv)
                               }
                           }};
         // Status with Ctrl+J hidden still carries its rows.
-        auto status{ask("status")};
-        expect(has(status, "playing=1\n") && has(status, "state=running\n") && has(status, "editing=0\n") &&
-                   has(status, "\nratio=") && has(status, "\nposition=") && has(status, "\nduration=") &&
-                   has(status, "profile=Main\n") && has(status, "profileChoice=automatic\n") &&
-                   has(status, "[Video]\n") && has(status, "\nSize="),
+        auto channelStatus{ask("status")};
+        expect(has(channelStatus, "playing=1\n") && has(channelStatus, "state=running\n") &&
+                   has(channelStatus, "editing=0\n") && has(channelStatus, "\nratio=") &&
+                   has(channelStatus, "\nposition=") && has(channelStatus, "\nduration=") &&
+                   has(channelStatus, "profile=Main\n") && has(channelStatus, "profileChoice=automatic\n") &&
+                   has(channelStatus, "[Video]\n") && has(channelStatus, "\nSize="),
                "status",
-               status);
+               channelStatus);
         const float original{saturation()};
         const auto value{ask("get Renderer.saturation")};
         expect(value == "Renderer.saturation=" + std::to_string(static_cast<int>(original)) + "\n", "get", value);
@@ -2222,10 +2227,10 @@ int wmain(int argc, wchar_t** argv)
         anime.folders = {L"Z:\\No Such Folder"};
         Check(ContentProfiles::Save(anime) ? S_OK : E_FAIL, "profile");
         reply = ask("profile anime");
-        status = ask("status");
-        expect((reply == "ok") && has(status, "profile=Anime\n") && has(status, "profileChoice=chosen\n"),
+        channelStatus = ask("status");
+        expect((reply == "ok") && has(channelStatus, "profile=Anime\n") && has(channelStatus, "profileChoice=chosen\n"),
                "profile",
-               status);
+               channelStatus);
         reply = ask("set Renderer.saturation=1.25");
         const auto stored{[&]
                           {
@@ -2242,15 +2247,16 @@ int wmain(int argc, wchar_t** argv)
         ask("revert");
         expect(stored() == "none", "revert profile", stored());
         reply = ask("profile");
-        status = ask("status");
-        expect((reply == "ok") && has(status, "profile=Main\n") && has(status, "profileChoice=automatic\n"),
+        channelStatus = ask("status");
+        expect((reply == "ok") && has(channelStatus, "profile=Main\n") && has(channelStatus, "profileChoice=automatic\n"),
                "automatic",
-               status);
+               channelStatus);
         // The profiles a remote app can offer, and the shortcut actions.
-        auto list{ask("profiles")};
-        expect(list == "profile=Main\nprofile=Anime\n", "profiles", list);
-        list = ask("shortcut");
-        expect(has(list, "shortcut=Statistics\n") && has(list, "shortcut=ResetStatistics\n"), "shortcuts", list);
+        auto profileList{ask("profiles")};
+        expect(profileList == "profile=Main\nprofile=Anime\n", "profiles", profileList);
+        profileList = ask("shortcut");
+        expect(has(profileList, "shortcut=Statistics\n") && has(profileList, "shortcut=ResetStatistics\n"), "shortcuts",
+               profileList);
         expect(ask("shortcut Nothing") == "error unknown shortcut", "unknown shortcut", controlReply);
         reply = ask("shortcut statistics");
         bool shown{false};
@@ -2715,7 +2721,7 @@ int wmain(int argc, wchar_t** argv)
         }
         const auto* const pixels{reinterpret_cast<const BYTE*>(image.data()) + sizeof(BITMAPINFOHEADER)};
         bool nonblack{false};
-        for (int i{0}; i < 64 * 64U; ++i)
+        for (int i{0}; i < 64 * 64; ++i)
         {
             nonblack |= pixels[i * 4U] || pixels[i * 4U + 1U] || pixels[i * 4U + 2U];
             if (pixels[i * 4U + 3U] != 255U)
@@ -3060,9 +3066,9 @@ int wmain(int argc, wchar_t** argv)
         std::vector<BYTE> baseline(color.size());
         Check(config->ReadPixels(64U, 64U, baseline.data(), baseline.size()), "profile pixels before ProcAmp");
         ComPtr<IMFGetService> service;
-        ComPtr<IMFVideoProcessor> mixer;
+        ComPtr<IMFVideoProcessor> videoMixer;
         Check(renderer.As(&service), "mixer service");
-        Check(service->GetService(MR_VIDEO_MIXER_SERVICE, IID_PPV_ARGS(&mixer)), "video processor");
+        Check(service->GetService(MR_VIDEO_MIXER_SERVICE, IID_PPV_ARGS(&videoMixer)), "video processor");
         for (auto& [flag, field] : {std::pair{DXVA2_ProcAmp_Brightness, &DXVA2_ProcAmpValues::Brightness},
                                     std::pair{DXVA2_ProcAmp_Contrast, &DXVA2_ProcAmpValues::Contrast},
                                     std::pair{DXVA2_ProcAmp_Hue, &DXVA2_ProcAmpValues::Hue},
@@ -3070,16 +3076,16 @@ int wmain(int argc, wchar_t** argv)
         {
             DXVA2_ValueRange range;
             DXVA2_ProcAmpValues values{}, readback{};
-            Check(mixer->GetProcAmpRange(flag, &range), "ProcAmp range");
+            Check(videoMixer->GetProcAmpRange(flag, &range), "ProcAmp range");
             values.*field = ::DXVA2FloatToFixed(
                 (::DXVA2FixedToFloat(range.MinValue) + ::DXVA2FixedToFloat(range.DefaultValue)) / 2);
-            Check(mixer->SetProcAmpValues(flag, &values), "set ProcAmp");
-            Check(mixer->GetProcAmpValues(flag, &readback), "read ProcAmp");
+            Check(videoMixer->SetProcAmpValues(flag, &values), "set ProcAmp");
+            Check(videoMixer->GetProcAmpValues(flag, &readback), "read ProcAmp");
             Check((readback.*field).ll == (values.*field).ll ? S_OK : E_FAIL, "ProcAmp readback");
             Check(config->ReadPixels(64U, 64U, gray.data(), gray.size()), "adjusted pixels");
             Check(gray != baseline ? S_OK : E_FAIL, "ProcAmp changes picture");
             values.*field = range.DefaultValue;
-            Check(mixer->SetProcAmpValues(flag, &values), "reset ProcAmp");
+            Check(videoMixer->SetProcAmpValues(flag, &values), "reset ProcAmp");
             Check(config->ReadPixels(64U, 64U, gray.data(), gray.size()), "reset pixels");
             Check(gray == baseline ? S_OK : E_FAIL, "ProcAmp reset restores exact pixels");
         }
@@ -3170,7 +3176,7 @@ int wmain(int argc, wchar_t** argv)
                 Spread(color),
                 Spread(gray),
                 status.rendered);
-    if ((Spread(color) < 40U) || (Spread(gray) > 3U))
+    if ((Spread(color) < 40) || (Spread(gray) > 3))
     {
         control->Stop();
         return 3;
@@ -3279,7 +3285,7 @@ int wmain(int argc, wchar_t** argv)
         return 6;
     }
     Check(config->ReadPixels(64U, 64U, color.data(), color.size()), "detached subtitle pixels");
-    if (Spread(color) > 3U)
+    if (Spread(color) > 3)
     {
         std::printf("FAIL detached subtitles persisted\n");
         return 7;
@@ -3295,9 +3301,9 @@ int wmain(int argc, wchar_t** argv)
         Check(consumer->Connect(provider.Get()), "reconnect subtitle renderer");
         Check(config->ReadPixels(64U, 64U, color.data(), color.size()), "subtitle renderer alone");
         const std::size_t middle{(32U * 64U + 32U) * 4U}, corner{(2U * 64U + 2U) * 4U};
-        const bool red{(color[middle] > 252U) && (color[middle + 1U] < 3U) && (color[middle + 2U] < 3U)};
-        const bool video{(std::abs(static_cast<int>(color[corner]) - static_cast<int>(gray[corner])) < 3U) &&
-                         (std::abs(static_cast<int>(color[corner + 1U]) - static_cast<int>(gray[corner + 1U])) < 3U)};
+        const bool red{(color[middle] > 252) && (color[middle + 1U] < 3) && (color[middle + 2U] < 3)};
+        const bool video{(std::abs(static_cast<int>(color[corner]) - static_cast<int>(gray[corner])) < 3) &&
+                         (std::abs(static_cast<int>(color[corner + 1U]) - static_cast<int>(gray[corner + 1U])) < 3)};
         Check(consumer->Disconnect(), "disconnect subtitle renderer");
         if (!red || !video)
         {

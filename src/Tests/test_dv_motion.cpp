@@ -57,7 +57,7 @@ class LayerSample final : public IDvLayerSample
             info.dovi.comp[p].poly_coeffs[0U][1U] = 1U;
             info.dovi.nlq[p] = {512, .001f, 0, 1};
         }
-        for (int l{0}; l < (ew ? 2U : 1U); ++l)
+        for (unsigned l{0U}; l < (ew ? 2U : 1U); ++l)
         {
             for (int p{0}; p < 3; ++p)
             {

@@ -282,7 +282,7 @@ int main()
         // 23.976 fps on 144.001 Hz with millisecond time stamps and jitter:
         // due times near a refresh boundary. Every frame keeps 6 refreshes,
         // one in about 7 s gets 7, never 5.
-        FrameSlots slots;
+        FrameSlots cadenceSlots;
         const double refreshes{144.001 / (24000.0 / 1001)};
         unsigned seed{1U};
         const auto noise{[&]
@@ -295,13 +295,13 @@ int main()
         for (int i{0}; i < 24 * 600; ++i)
         {
             const double ms{std::floor(i * 1001.0 / 24 + 0.5)};
-            LONGLONG slot{slots.Assign(1000.0 + ms * 0.144001 + 0.2 * noise(), refreshes)};
+            LONGLONG cadenceSlot{cadenceSlots.Assign(1000.0 + ms * 0.144001 + 0.2 * noise(), refreshes)};
             if (i)
             {
-                sevens += slot - previous == 7;
-                others += (slot - previous != 6) && (slot - previous != 7);
+                sevens += cadenceSlot - previous == 7;
+                others += (cadenceSlot - previous != 6) && (cadenceSlot - previous != 7);
             }
-            previous = slot;
+            previous = cadenceSlot;
         }
         Check(others == 0, "frames without Smooth Motion keep 6 or 7 refreshes");
         Check((sevens >= 80) && (sevens <= 90), "one extra refresh about every 6.9 s, no more");
@@ -310,32 +310,33 @@ int main()
         int twos{0}, threes{0};
         for (int i{0}; i < 2400; ++i)
         {
-            const LONGLONG slot{pulldown.Assign(1000.0 + i * 2.5 + 0.1 * noise(), 2.5)};
+            const LONGLONG pulldownSlot{pulldown.Assign(1000.0 + i * 2.5 + 0.1 * noise(), 2.5)};
             if (i)
             {
-                twos += slot - previous == 2;
-                threes += slot - previous == 3;
+                twos += pulldownSlot - previous == 2;
+                threes += pulldownSlot - previous == 3;
             }
-            previous = slot;
+            previous = pulldownSlot;
         }
         Check((twos + threes == 2399) && (std::abs(twos - threes) <= 1), "3:2 cadence alternates 2 and 3 refreshes");
         Check(pulldown.Assign(1000.0 + 50000.5, 2.5) == 51001, "a jump anchors on the next refresh after the due time");
     }
     {
-        FrameSlots fast;
+        FrameSlots fasterClock;
         const double advance{59.973 / 60.0}; // refreshes per chosen frame
         LONGLONG previous{0};
-        int zeros{0}, ones{0}, others{0};
+        int zeros{0}, others{0};
+        [[maybe_unused]] int ones{0};
         for (int i{0}; i < 60 * 600; ++i)
         {
-            LONGLONG slot{fast.Assign(1000.0 + i * advance, 1.0)};
+            LONGLONG fasterSlot{fasterClock.Assign(1000.0 + i * advance, 1.0)};
             if (i)
             {
-                zeros += slot == previous;
-                ones += slot == previous + 1;
-                others += (slot != previous) && (slot != previous + 1);
+                zeros += fasterSlot == previous;
+                ones += fasterSlot == previous + 1;
+                others += (fasterSlot != previous) && (fasterSlot != previous + 1);
             }
-            previous = slot;
+            previous = fasterSlot;
         }
         Check(others == 0, "a faster clock never skips a refresh");
         Check((zeros >= 14) && (zeros <= 18), "60 fps on 59.973 Hz leaves out one frame about every 37 s");

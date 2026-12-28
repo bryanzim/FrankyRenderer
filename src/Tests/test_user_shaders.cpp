@@ -458,7 +458,7 @@ int main()
                                         }};
                     const auto drawBoth{[&]() { return drawWith(both.data(), 2); }};
                     BackgroundCompile::Gate parts;
-                    int smallAlone{0}, plain{0};
+                    int smallAlone{0}, plainFrames{0};
                     complete = false;
                     const auto started{std::chrono::steady_clock::now()};
                     while (!complete && (since(started) < 120000))
@@ -493,14 +493,14 @@ int main()
                         }
                         else
                         {
-                            ++plain;
+                            ++plainFrames;
                         }
                         std::this_thread::sleep_for(std::chrono::milliseconds(5));
                     }
                     std::printf("Shaders one by one: %d pictures with the small shader alone, %d plain, complete after "
                                 "%.0f ms\n",
                                 smallAlone,
-                                plain,
+                                plainFrames,
                                 since(started));
                     Require(complete, "both shaders complete");
                     Require(smallAlone > 0, "the small shader runs while the large one compiles");

@@ -1,4 +1,6 @@
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 
 #include "Settings/LiveSettings.h"
 #include "Settings/SettingsBackup.h"
@@ -221,7 +223,7 @@ int wmain(int argc, wchar_t** argv)
               "full backup preserves independent picture values and LUT paths");
         for (const auto& broken :
              {backupText + "\n[Unknown]\nvalue=1\n",
-              backupText + "\n[Display." + std::string(tv.id.begin(), tv.id.end()) + ".Renderer]\nbrightness=4\n"})
+              backupText + "\n[Display." + SettingsIni::Utf8(tv.id.c_str()) + ".Renderer]\nbrightness=4\n"})
         {
             bool rejected{false};
             try

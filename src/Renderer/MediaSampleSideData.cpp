@@ -103,7 +103,7 @@ void CMediaSampleSideData::ReleaseSideData()
 }
 
 // IMediaSideData
-STDMETHODIMP CMediaSampleSideData::SetSideData(const GUID guidType, const BYTE* const pData, const size_t size)
+STDMETHODIMP CMediaSampleSideData::SetSideData(GUID guidType, const BYTE* pData, size_t size)
 {
     if (!pData || !size)
     {
@@ -148,7 +148,7 @@ STDMETHODIMP CMediaSampleSideData::SetSideData(const GUID guidType, const BYTE* 
     return S_OK;
 }
 
-STDMETHODIMP CMediaSampleSideData::GetSideData(const GUID guidType, const BYTE** pData, size_t* pSize)
+STDMETHODIMP CMediaSampleSideData::GetSideData(GUID guidType, const BYTE** pData, size_t* pSize)
 {
     if (!pData || !pSize)
     {

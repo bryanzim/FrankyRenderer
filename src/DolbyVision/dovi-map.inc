@@ -24,14 +24,14 @@ inline void pl_map_dovi_metadata(struct pl_dovi_metadata* out, const AVDOVIMetad
 
     for (int i { 0 }; i < 3; ++i)
     {
-        out->nonlinear_offset[i] = av_q2d(color->ycc_to_rgb_offset[i]);
+        out->nonlinear_offset[i] = static_cast<float>(av_q2d(color->ycc_to_rgb_offset[i]));
     }
     for (int i { 0 }; i < 9; ++i)
     {
         float* nonlinear { &out->nonlinear.m[0][0] };
         float* linear { &out->linear.m[0][0] };
-        nonlinear[i] = av_q2d(color->ycc_to_rgb_matrix[i]);
-        linear[i] = av_q2d(color->rgb_to_lms_matrix[i]);
+        nonlinear[i] = static_cast<float>(av_q2d(color->ycc_to_rgb_matrix[i]));
+        linear[i] = static_cast<float>(av_q2d(color->rgb_to_lms_matrix[i]));
     }
     for (int c { 0 }; c < 3; ++c)
     {
@@ -46,7 +46,7 @@ inline void pl_map_dovi_metadata(struct pl_dovi_metadata* out, const AVDOVIMetad
         for (int i { 0 }; i < csrc->num_pivots - 1; ++i)
         {
             const float scale { 1.0f / (1 << header->coef_log2_denom) };
-            cdst->method[i] = csrc->mapping_idc[i];
+            cdst->method[i] = static_cast<uint8_t>(csrc->mapping_idc[i]);
             switch (csrc->mapping_idc[i])
             {
             case AV_DOVI_MAPPING_POLYNOMIAL:
@@ -83,9 +83,9 @@ inline void pl_map_dovi_metadata(struct pl_dovi_metadata* out, const AVDOVIMetad
             const AVDOVINLQParams* src { &mapping->nlq[c] };
             auto* dst { &out->nlq[c] };
             dst->offset = src->nlq_offset;
-            dst->deadzone_slope = coef_scale * src->linear_deadzone_slope;
-            dst->deadzone_threshold = coef_scale * src->linear_deadzone_threshold;
-            dst->hdr_in_max = coef_scale * src->vdr_in_max;
+            dst->deadzone_slope = static_cast<float>(coef_scale * src->linear_deadzone_slope);
+            dst->deadzone_threshold = static_cast<float>(coef_scale * src->linear_deadzone_threshold);
+            dst->hdr_in_max = static_cast<float>(coef_scale * src->vdr_in_max);
         }
     }
 }

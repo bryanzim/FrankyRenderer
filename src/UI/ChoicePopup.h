@@ -274,7 +274,8 @@ class ChoicePopup
         ::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                              reinterpret_cast<LPCWSTR>(&Proc),
                              &module);
-        WNDCLASSEXW wc{sizeof(wc)};
+        WNDCLASSEXW wc{};
+        wc.cbSize = sizeof(wc);
         wc.lpfnWndProc = Proc;
         wc.hInstance = module;
         wc.hCursor = ::LoadCursorW(nullptr, IDC_ARROW);
@@ -284,7 +285,8 @@ class ChoicePopup
         {
             return -1;
         }
-        MONITORINFO monitor{sizeof(monitor)};
+        MONITORINFO monitor{};
+        monitor.cbSize = sizeof(monitor);
         ::GetMonitorInfoW(::MonitorFromRect(&anchor, MONITOR_DEFAULTTONEAREST), &monitor);
         rowHeight = std::max(1, static_cast<int>(28 * scale));
         checkWidth = std::max(1, static_cast<int>(32 * scale));

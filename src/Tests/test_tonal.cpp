@@ -83,7 +83,7 @@ int main()
     {
         for (int x{0}; x < 64; ++x)
         {
-            input[y * 64U + x] = (64U + x * 876U / 63U) << 6U;
+            input[y * 64U + x] = static_cast<std::uint16_t>((64U + x * 876U / 63U) << 6U);
         }
     }
     const auto upload{
@@ -258,7 +258,7 @@ int main()
         }
         for (int i{0}; i < 300; ++i)
         {
-            if ((i > 30U) && (i % 5U == 0U))
+            if ((i > 30) && (i % 5 == 0))
             {
                 p.tonal.exposure[0U] = static_cast<float>((i / 5U) % 20U) * .01f + .01f;
                 p.tonal.contrast[1U] = i % 40U < 20U ? .1f : 0.f;

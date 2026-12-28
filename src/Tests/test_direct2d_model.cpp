@@ -214,12 +214,12 @@ int wmain()
         algorithm.set(2);
         Require(s.deinterlacing == 2, "Yadif index");
         algorithm.reset();
-        auto& temp{find(L"Color Adjustment", L"Picture Controls", L"Temperature (K)")};
-        Require(temp.maxVal == 6500, "temperature capped at neutral white");
-        temp.set(3000);
+        auto& temperature{find(L"Color Adjustment", L"Picture Controls", L"Temperature (K)")};
+        Require(temperature.maxVal == 6500, "temperature capped at neutral white");
+        temperature.set(3000);
         Require(std::abs(s.temperature + 1) < 1e-6, "Kelvin conversion");
-        Require(temp.Value() == 3000, "Kelvin readback");
-        temp.reset();
+        Require(temperature.Value() == 3000, "Kelvin readback");
+        temperature.reset();
         auto& tone{find(L"HDR & Color Mapping", L"HDR Output", L"Tone Mapping Function")};
         tone.set(1);
         Require((s.toneMapping == 1) && (tone.choices[1].label == L"Spline"), "Spline index");
@@ -558,7 +558,7 @@ int wmain()
             number.set = [&](const float value) { s.debandThreshold = value; };
             number.defaultValue = [] { return 1.5f; };
             number.reset = [&] { s.debandThreshold = 1.5f; };
-            host->m_pages = {{L"Numbers", L"", L"Numbers", L"", {{L"Numbers", L"", {number}}}}};
+            host->m_pages = {{L"Numbers", L"", L"Numbers", L"", {{L"Numbers", L"", {number}, {}}}}};
             host->m_activePage = host->m_activeCard = 0;
             host->m_scrollY = 0;
             const auto region{[&](const HitRegion::Type type)
@@ -697,7 +697,7 @@ int wmain()
             D2DControl control;
             control.name = L"Test";
             control.kind = ControlKind::Toggle;
-            host->m_pages = {{L"Layout", L"", L"Layout", L"", {{L"Test", L"", {control}}}}};
+            host->m_pages = {{L"Layout", L"", L"Layout", L"", {{L"Test", L"", {control}, {}}}}};
             host->m_activePage = 0;
             host->m_scrollY = 0;
             host->m_pRenderTarget->SetDpi(96.f, 96.f);
@@ -909,10 +909,10 @@ int wmain()
             // A profile chosen at the top: the menu edits it and the profile keeps
             // only its change, while the renderer and the page keep Default.
             {
-                std::array<wchar_t, MAX_PATH> temp{}, appData{};
-                ::GetTempPathW(static_cast<DWORD>(temp.size()), temp.data());
+                std::array<wchar_t, MAX_PATH> tempPath{}, appData{};
+                ::GetTempPathW(static_cast<DWORD>(tempPath.size()), tempPath.data());
                 ::GetEnvironmentVariableW(L"APPDATA", appData.data(), static_cast<DWORD>(appData.size()));
-                const auto folder{std::wstring(temp.data()) + L"FrankyModelProfiles" +
+                const auto folder{std::wstring(tempPath.data()) + L"FrankyModelProfiles" +
                                   std::to_wstring(::GetCurrentProcessId())};
                 ::SetEnvironmentVariableW(L"APPDATA", folder.c_str());
                 ContentProfiles::Profile anime;
@@ -1050,10 +1050,10 @@ int wmain()
                             "nothing to add without a Blu-ray ISO");
                     ContentProfiles::PublishPlaying(L"", L"", film);
                     Require(add(0)->Enabled(), "a playing Blu-ray ISO can be added");
-                    const auto first{add(0)->action}, second{add(1)->action};
-                    first(nullptr);
+                    const auto addFirst{add(0)->action}, addSecond{add(1)->action};
+                    addFirst(nullptr);
                     host->Changed();
-                    second(nullptr);
+                    addSecond(nullptr);
                     const auto notice{std::exchange(ProfilePage::g_notice, {})};
                     auto kept{ContentProfiles::Load()};
                     Require(!notice.empty() && (kept[0].blurays.size() == 1) && (kept[0].blurays[0].name == L"FILM") &&
@@ -1149,8 +1149,8 @@ int wmain()
             // Remember Last Page: reopen on the page, tab and scroll position
             // of the last close; switched off, the first page again.
             SetMenuRememberPage(true);
-            const HWND first{Direct2DSettingsHost::Create(parent, bounds, &s)};
-            auto* const a{reinterpret_cast<Direct2DHostWindow*>(::GetWindowLongPtrW(first, GWLP_USERDATA))};
+            const HWND rememberedFirst{Direct2DSettingsHost::Create(parent, bounds, &s)};
+            auto* const a{reinterpret_cast<Direct2DHostWindow*>(::GetWindowLongPtrW(rememberedFirst, GWLP_USERDATA))};
             int scaling{-1};
             for (int i{0}; i < static_cast<int>(a->m_pages.size()); ++i)
             {
@@ -1165,19 +1165,19 @@ int wmain()
             a->m_activePage = scaling;
             a->m_activeCard = static_cast<int>(tabs.size()) - 1;
             a->m_scrollY = 120;
-            Direct2DSettingsHost::Destroy(first);
-            const HWND second{Direct2DSettingsHost::Create(parent, bounds, &s)};
-            auto* const b{reinterpret_cast<Direct2DHostWindow*>(::GetWindowLongPtrW(second, GWLP_USERDATA))};
+            Direct2DSettingsHost::Destroy(rememberedFirst);
+            const HWND rememberedSecond{Direct2DSettingsHost::Create(parent, bounds, &s)};
+            auto* const b{reinterpret_cast<Direct2DHostWindow*>(::GetWindowLongPtrW(rememberedSecond, GWLP_USERDATA))};
             Require((b->m_activePage == scaling) && (b->m_activeCard == static_cast<int>(tabs.size()) - 1) &&
                         (b->m_scrollY == 120),
                     "the menu reopens where it was closed");
-            Direct2DSettingsHost::Destroy(second);
+            Direct2DSettingsHost::Destroy(rememberedSecond);
             SetMenuRememberPage(false);
-            const HWND third{Direct2DSettingsHost::Create(parent, bounds, &s)};
-            auto* const c{reinterpret_cast<Direct2DHostWindow*>(::GetWindowLongPtrW(third, GWLP_USERDATA))};
+            const HWND rememberedThird{Direct2DSettingsHost::Create(parent, bounds, &s)};
+            auto* const c{reinterpret_cast<Direct2DHostWindow*>(::GetWindowLongPtrW(rememberedThird, GWLP_USERDATA))};
             Require((c->m_activePage == 0) && (c->m_activeCard == 0) && (c->m_scrollY == 0),
                     "switched off, the menu opens on the first page");
-            Direct2DSettingsHost::Destroy(third);
+            Direct2DSettingsHost::Destroy(rememberedThird);
         }
         ::DestroyWindow(parent);
         std::printf("Direct2D model: %d controls, %d shader parameters; search, explanations, slider ranges, bindings, "

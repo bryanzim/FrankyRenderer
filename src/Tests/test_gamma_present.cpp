@@ -86,7 +86,7 @@ int main()
                           f.format = PixelFormat::P010;
                           f.matrix = hdr ? PL_COLOR_SYSTEM_BT_2020_NC : PL_COLOR_SYSTEM_BT_709;
                           f.color = hdr ? pl_color_space_hdr10 : pl_color_space_bt709;
-                          f.color.hdr.max_luma = hdr ? 1000 : 0;
+                          f.color.hdr.max_luma = hdr ? 1000.f : 0.f;
                           std::vector<std::uint16_t> data(64U * 64U * 3U / 2U, 512U << 6U);
                           for (int i{0}; i < 64 * 64; ++i)
                           {

@@ -159,7 +159,7 @@ class Source final : public CBaseFilter
             for (int row{0}; row < height; ++row)
             {
                 const int line{topDown || likeVobSub ? row : height - 1 - row};
-                const bool top{line < height / 2U};
+                const bool top{line < height / 2};
                 for (int x{0}; x < Size; ++x)
                 {
                     BYTE* const pixel{data + (row * Size + x) * 4U};

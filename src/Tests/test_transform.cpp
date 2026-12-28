@@ -44,7 +44,7 @@ int wmain(int argc, wchar_t** argv)
     {
         for (int x{0}; x < 96; ++x)
         {
-            input[y * 96U + x] = static_cast<std::uint8_t>(40U + (x >= 48U ? 45U : 0U) + (y >= 32U ? 95U : 0U));
+            input[y * 96 + x] = static_cast<std::uint8_t>(40U + (x >= 48 ? 45U : 0U) + (y >= 32 ? 95U : 0U));
         }
     }
     Require(SUCCEEDED(backend.Upload(frame, input.data(), input.size())), "upload");
@@ -96,7 +96,7 @@ int wmain(int argc, wchar_t** argv)
                                 for (int channel{0}; channel < 3; ++channel)
                                 {
                                     Require(std::abs(static_cast<int>(pixels[(y * width + x) * 4U + channel]) -
-                                                     static_cast<int>(baseline[(sy * 96U + sx) * 4U + channel])) <= 2U,
+                                                     static_cast<int>(baseline[(sy * 96U + sx) * 4U + channel])) <= 2,
                                             "orientation, mirror order and aspect ratio pixels");
                                 }
                             }

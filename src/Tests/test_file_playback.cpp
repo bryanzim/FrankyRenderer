@@ -329,7 +329,8 @@ static void Pump(const DWORD milliseconds, IMediaEventEx* const events)
                 usable += (::IsWindowEnabled(host) != FALSE);
                 if ((key != 0U) && (round == 2))
                 {
-                    GUITHREADINFO focus{sizeof(focus)};
+                    GUITHREADINFO focus{};
+                    focus.cbSize = sizeof(focus);
                     ::GetGUIThreadInfo(::GetWindowThreadProcessId(menu, nullptr), &focus);
                     const bool inside{(focus.hwndFocus != nullptr) &&
                                       (::GetAncestor(focus.hwndFocus, GA_ROOT) == menu)};
@@ -388,7 +389,7 @@ struct Picture
 {
     auto& grid{picture.grid};
     const std::size_t row{Picture::GridW * 3U};
-    for (int y{0}; (y < Picture::GridH / 2U) && (grid.size() == row * Picture::GridH); ++y)
+    for (int y{0}; (y < Picture::GridH / 2) && (grid.size() == row * Picture::GridH); ++y)
     {
         std::swap_ranges(grid.begin() + y * row, grid.begin() + (y + 1U) * row, grid.end() - (y + 1U) * row);
     }
@@ -456,7 +457,7 @@ struct Picture
         {
             --bottom;
         }
-        if (bottom - top < result.height / 4U)
+        if (bottom - top < result.height / 4)
         {
             top = 0U, bottom = result.height - 1U;
         }
@@ -762,7 +763,8 @@ struct Holdings
     h.gdi = ::GetGuiResources(::GetCurrentProcess(), GR_GDIOBJECTS);
     h.user = ::GetGuiResources(::GetCurrentProcess(), GR_USEROBJECTS);
     const HANDLE snapshot{::CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0)};
-    THREADENTRY32 thread{sizeof(thread)};
+    THREADENTRY32 thread{};
+    thread.dwSize = sizeof(thread);
     for (BOOL more{Thread32First(snapshot, &thread)}; more; more = Thread32Next(snapshot, &thread))
     {
         h.threads += thread.th32OwnerProcessID == ::GetCurrentProcessId();
@@ -1058,7 +1060,7 @@ int wmain(int argc, wchar_t** argv)
     for (int i{1}; i < argc; ++i)
     {
         const std::wstring a{argv[i]};
-        const bool more{i + 1U < argc};
+        const bool more{i + 1 < argc};
         if ((a == L"--dll") && more)
         {
             renderer = argv[++i];
@@ -1675,7 +1677,13 @@ int wmain(int argc, wchar_t** argv)
                 HBITMAP shot{::CreateCompatibleBitmap(screen, w, h)};
                 const auto old{::SelectObject(memory, shot)};
                 ::PrintWindow(host, memory, PW_CLIENTONLY | PW_RENDERFULLCONTENT);
-                BITMAPINFOHEADER info{sizeof(info), w, -h, 1U, 32U, BI_RGB};
+                BITMAPINFOHEADER info{};
+                info.biSize = sizeof(info);
+                info.biWidth = w;
+                info.biHeight = -h;
+                info.biPlanes = 1U;
+                info.biBitCount = 32U;
+                info.biCompression = BI_RGB;
                 std::vector<BYTE> pixels(static_cast<std::size_t>(w) * h * 4U);
                 ::GetDIBits(memory, shot, 0U, h, pixels.data(), reinterpret_cast<BITMAPINFO*>(&info), DIB_RGB_COLORS);
                 ::SelectObject(memory, old);
@@ -1685,12 +1693,13 @@ int wmain(int argc, wchar_t** argv)
                 FILE* out{nullptr};
                 if (!fopen_s(&out, step.name.c_str(), "wb") && out)
                 {
-                    BITMAPFILEHEADER file{0x4D42U,
-                                          static_cast<DWORD>(sizeof(BITMAPFILEHEADER) + sizeof(info) + pixels.size()),
-                                          0U,
-                                          0U,
-                                          static_cast<DWORD>(sizeof(BITMAPFILEHEADER) + sizeof(info))};
-                    std::fwrite(&file, sizeof(file), 1U, out);
+                    BITMAPFILEHEADER headerFile{0x4D42U,
+                                                static_cast<DWORD>(sizeof(BITMAPFILEHEADER) + sizeof(info) +
+                                                                   pixels.size()),
+                                                0U,
+                                                0U,
+                                                static_cast<DWORD>(sizeof(BITMAPFILEHEADER) + sizeof(info))};
+                    std::fwrite(&headerFile, sizeof(headerFile), 1U, out);
                     std::fwrite(&info, sizeof(info), 1U, out);
                     std::fwrite(pixels.data(), 1U, pixels.size(), out);
                     std::fclose(out);
@@ -1831,7 +1840,7 @@ int wmain(int argc, wchar_t** argv)
                 window->SetWindowPosition(0, 0, client.right, client.bottom);
                 // MPC-HC sends a new video rectangle when its fullscreen
                 // controls appear (issue 76: the held picture lost a plane).
-                const long inset{i % 2U ? 40U : 0U};
+                const long inset{i % 2 ? 40 : 0};
                 picture->SetDestinationPosition(inset, 0, client.right - 2 * inset, client.bottom);
                 config->Flt_SetBool("cmd_redraw", true);
                 Pump(250U, events.Get());

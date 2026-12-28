@@ -113,7 +113,7 @@ class Source final : public CBaseFilter
             // Padding blue: it must never show.
             for (int i{0}; i < 64 * 64; ++i)
             {
-                data[i * 4U + (i % 64U < visible ? channel : 0U)] = 180U;
+                data[i * 4U + (static_cast<int>(i % 64U) < visible ? channel : 0U)] = 180U;
             }
             REFERENCE_TIME start{index * 400000LL}, stop{start + 400000};
             sample->SetTime(&start, &stop);

@@ -78,9 +78,9 @@ void Check(const bool ok, const char* const text)
     }
     std::uint16_t* const u{data.data() + static_cast<std::size_t>(W) * H};
     std::uint16_t* const v{u + static_cast<std::size_t>(W / 2U) * (H / 2U)};
-    for (int y{0}; y < H / 2U; ++y)
+    for (int y{0}; y < H / 2; ++y)
     {
-        for (int x{0}; x < W / 2U; ++x)
+        for (int x{0}; x < W / 2; ++x)
         {
             if (InMarker(m, x * 2, y * 2))
             {
@@ -173,7 +173,7 @@ int main()
         for (const float position : Positions)
         {
             Check(SUCCEEDED(b.SelectMix(ids[i - 1U],
-                                        i >= 2U ? ids[i - 2U] : 0U,
+                                        i >= 2 ? ids[i - 2] : 0U,
                                         ids[i],
                                         PL_FIELD_NONE,
                                         PL_FIELD_NONE,

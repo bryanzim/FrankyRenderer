@@ -41,14 +41,15 @@ static LRESULT CALLBACK WndProc(const HWND hwnd, const UINT msg, const WPARAM wP
     return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
 
-int wmain(int argc, wchar_t** argv)
+int wmain([[maybe_unused]] const int argc, [[maybe_unused]] wchar_t** const argv)
 {
     ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
     const HINSTANCE hInstance{::GetModuleHandleW(nullptr)};
     g_settings = LoadSettings();
 
-    WNDCLASSEXW wc{sizeof(wc)};
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = WndProc;
     wc.hInstance = hInstance;
     wc.lpszClassName = L"FrankyModernSettingsD2DWnd";

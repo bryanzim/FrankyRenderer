@@ -112,7 +112,8 @@ inline LRESULT CALLBACK Proc(const HWND h, const UINT msg, const WPARAM w, const
 inline void Run(const HANDLE ready)
 {
     auto& state{Shared()};
-    WNDCLASSEXW type{sizeof(type)};
+    WNDCLASSEXW type{};
+    type.cbSize = sizeof(type);
     type.lpfnWndProc = Proc;
     type.hInstance = Module();
     type.lpszClassName = ClassName.data();

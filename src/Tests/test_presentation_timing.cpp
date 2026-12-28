@@ -242,9 +242,9 @@ int main()
     longRun.Period(fractionalPeriod);
     for (std::uint32_t id{1U}; id <= 2000000U; ++id)
     {
-        const auto timeline{static_cast<std::int64_t>(std::llround(id * fractionalPeriod))};
-        longRun.Submit(id, epoch + timeline, true, timeline);
-        longRun.Observe(id, id + 100U, true, true, epoch + timeline);
+        const auto stamp{static_cast<std::int64_t>(std::llround(id * fractionalPeriod))};
+        longRun.Submit(id, epoch + stamp, true, stamp);
+        longRun.Observe(id, id + 100U, true, true, epoch + stamp);
     }
     Require(longRun.glitches == 0, "fractional refresh remains accurate over millions of presentations");
     std::puts("PASS 2,000,000 fractional-refresh presentations without accumulated rounding errors");

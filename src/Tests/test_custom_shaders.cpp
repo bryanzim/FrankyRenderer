@@ -136,10 +136,10 @@ int main()
     CustomShaders::Refresh();
     Require(SlotOf("second.hook") == second, "a file that comes back finds its settings again");
 
-    for (int i{0}; i < ShaderCustomCount + 5U; ++i)
+    for (unsigned i{0U}; i < ShaderCustomCount + 5U; ++i)
     {
         std::array<wchar_t, 32U> name{};
-        ::swprintf_s(name.data(), name.size(), L"many%02d.glsl", i);
+        ::swprintf_s(name.data(), name.size(), L"many%02u.glsl", i);
         WriteFile(folder / name.data(), "//!HOOK MAIN\nvec4 hook() { return vec4(0.0); }\n");
     }
     CustomShaders::Refresh();
@@ -155,13 +155,13 @@ int main()
         Require(std::filesystem::exists(file), "built-in shader present for the test");
         std::filesystem::rename(file, moved);
         CustomShaders::Refresh();
-        const bool listed{ShaderListed(0)};
+        const bool listedOn{ShaderListed(0)};
         const auto without{ShaderListOrder()};
         UserShaderSettings kept;
         kept.shaders[0].enabled = 1;
         const bool valid{ValidUserShaders(kept)};
         std::filesystem::rename(moved, file);
-        Require(!listed && (std::find(without.begin(), without.end(), 0) == without.end()),
+        Require(!listedOn && (std::find(without.begin(), without.end(), 0) == without.end()),
                 "a deleted built-in shader leaves the list");
         Require(valid, "settings of a deleted built-in shader stay valid");
         CustomShaders::Refresh();
@@ -231,10 +231,10 @@ int main()
         Require(ShaderListedCount() == ShaderBuiltinCount, "the old SSimDownscaler_AR file is not listed");
         const int old{CustomShaders::OldSsimAntiringId()};
         Require(old == ShaderBuiltinCount + 5, "the old file's shader id is found");
-        UserShaderSettings settings;
-        const UserShaderSettings untouched{settings};
-        FoldSsimAntiringVariant(settings, old, settings.shaders[old]);
-        Require(!std::memcmp(&settings, &untouched, sizeof(settings)), "an old file that was off changes nothing");
+        UserShaderSettings folded;
+        const UserShaderSettings untouched{folded};
+        FoldSsimAntiringVariant(folded, old, folded.shaders[old]);
+        Require(!std::memcmp(&folded, &untouched, sizeof(folded)), "an old file that was off changes nothing");
         ShaderConfig was;
         was.enabled = 1;
         was.overrides = 6;

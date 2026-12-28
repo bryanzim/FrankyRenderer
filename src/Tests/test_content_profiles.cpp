@@ -89,7 +89,8 @@ int wmain()
                     "An incomplete Blu-ray was recognised");
             std::filesystem::remove_all(base);
 
-            Profile cinema{L"Cinema"};
+            Profile cinema{};
+            cinema.name = L"Cinema";
             cinema.blurays = {first, second};
             std::vector<Profile> list{anime, cinema};
             Require(BlurayOwner(list, second.id) == &list[1], "Blu-ray owner was not found");
@@ -110,7 +111,8 @@ int wmain()
         // A file added to a profile is found by its name wherever it is, and
         // wins over folders; a Blu-ray playlist never counts as such a file.
         {
-            Profile raised{L"Raised blacks"};
+            Profile raised{};
+            raised.name = L"Raised blacks";
             raised.files = {L"Film (2020).mkv"};
             std::vector<Profile> list{anime, raised};
             Require((FileOwner(list, L"D:\\Anime\\FILM (2020).MKV") == &list[1]) &&
@@ -135,7 +137,12 @@ int wmain()
         Require((FrameRateClass(417083) == 24) && (FrameRateClass(166833) == 60) && (FrameRateClass(0) == 0),
                 "Frame rate class is wrong");
         {
-            Profile hdr{L"HDR"}, uhd{L"UHD"}, lowFps{L"Low"}, animeHdr{L"Anime HDR"}, plain{L"Plain"};
+            Profile hdr{}, uhd{}, lowFps{}, animeHdr{}, plain{};
+            hdr.name = L"HDR";
+            uhd.name = L"UHD";
+            lowFps.name = L"Low";
+            animeHdr.name = L"Anime HDR";
+            plain.name = L"Plain";
             hdr.ranges = {L"HDR10", L"HDR10+", L"DV"};
             uhd.minLines = 2160;
             uhd.ranges = {L"HDR10"};
@@ -160,7 +167,9 @@ int wmain()
             Require(pick(L"D:\\Filme\\x.mkv", {}).empty(), "Unknown video matched a condition");
             Require(SeparatesHdr10Plus({uhd}) && !SeparatesHdr10Plus({hdr}), "HDR10+ need was wrong");
             // Dolby Vision on an HDR10+ base layer counts as both; the range shown wins a tie.
-            Profile plus{L"Plus"}, dolby{L"Dolby"};
+            Profile plus{}, dolby{};
+            plus.name = L"Plus";
+            dolby.name = L"Dolby";
             plus.ranges = {L"HDR10+"};
             dolby.ranges = {L"DV"};
             const Video layered{2160, 24, {L"DV", L"HDR10+"}};
@@ -232,7 +241,8 @@ int wmain()
                 "Saved profiles were not loaded in order");
         Require((loaded[0].folders == anime.folders) && (loaded[1].monitors == fourK.monitors), "Lists changed");
         {
-            Profile video{L"Video"};
+            Profile video{};
+            video.name = L"Video";
             video.minLines = 2160;
             video.maxFps = 30;
             video.ranges = {L"HDR10+", L"DV"};
@@ -292,17 +302,17 @@ int wmain()
 
         // LUT from Video Folder: the video's name wins, else the only .cube file.
         {
-            const auto folder{std::wstring(temp.data()) + L"FrankyFolderLutTest" + id};
-            std::filesystem::create_directories(folder);
+            const auto lutFolder{std::wstring(temp.data()) + L"FrankyFolderLutTest" + id};
+            std::filesystem::create_directories(lutFolder);
             const auto touch{[&](const wchar_t* const name)
-                             { std::ofstream(folder + L"\\" + name) << "LUT_3D_SIZE 2\n"; }};
-            const auto video{folder + L"\\Film.mkv"};
+                             { std::ofstream(lutFolder + L"\\" + name) << "LUT_3D_SIZE 2\n"; }};
+            const auto video{lutFolder + L"\\Film.mkv"};
             touch(L"Film.mkv");
             Require(FolderLut::Find(L"").result == FolderLut::Result::NoPath, "A stream had a folder");
             Require(FolderLut::Find(video).result == FolderLut::Result::None, "A folder without LUT found one");
             touch(L"Kino.CUBE");
             auto found{FolderLut::Find(video)};
-            Require((found.result == FolderLut::Result::Only) && (found.path == folder + L"\\Kino.CUBE"),
+            Require((found.result == FolderLut::Result::Only) && (found.path == lutFolder + L"\\Kino.CUBE"),
                     "The folder's only LUT was not used");
             touch(L"Other.cube");
             Require((FolderLut::Find(video).result == FolderLut::Result::Several) &&
@@ -310,11 +320,11 @@ int wmain()
                     "One of several LUTs was chosen at random");
             touch(L"Film.cube");
             found = FolderLut::Find(video);
-            Require((found.result == FolderLut::Result::Named) && (found.path == folder + L"\\Film.cube"),
+            Require((found.result == FolderLut::Result::Named) && (found.path == lutFolder + L"\\Film.cube"),
                     "The LUT named like the video did not win");
-            Require(FolderLut::Find(folder + L"\\Missing\\x.mkv").result == FolderLut::Result::None,
+            Require(FolderLut::Find(lutFolder + L"\\Missing\\x.mkv").result == FolderLut::Result::None,
                     "A missing folder failed");
-            std::filesystem::remove_all(folder);
+            std::filesystem::remove_all(lutFolder);
             // The switch is a setting a profile can change.
             const auto profile{Parse(L"Grading", "[Profile]\r\nfolders=\r\n[Renderer]\r\nlutFromFolder=1\r\n")};
             Require(Apply(PlaceboSettings{}, profile).lutFromFolder == TRUE, "A profile could not switch it on");

@@ -62,7 +62,7 @@ using Profiles = std::map<std::wstring, Profile>;
         {
             throw std::runtime_error("Invalid display profile identity.");
         }
-        const auto prefix{"Display." + std::string(id.begin(), id.end()) + "."};
+        const auto prefix{"Display." + SettingsIni::Utf8(id.c_str()) + "."};
         out += "\r\n[" + prefix + "Metadata]\r\n";
         for (int i{0}; i < 3; ++i)
         {

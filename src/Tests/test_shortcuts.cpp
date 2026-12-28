@@ -125,8 +125,8 @@ int main()
         Require((AssignTarget(number, Combo(VK_F9, true, false, false)) < 0) &&
                     (LoadCustom()[2].combo == Combo(VK_F9, true, false, false)),
                 "keys replaced");
-        PlaceboSettings s;
-        auto edit{BuildD2DPages(s)};
+        PlaceboSettings keyed;
+        auto edit{BuildD2DPages(keyed)};
         auto* c{CustomShortcuts::Find(edit, toggle)};
         const float before{c->Value()};
         Require(CustomShortcuts::Apply(edit, toggle) && (c->Value() != before), "toggle changes its switch");
@@ -140,7 +140,7 @@ int main()
         const float low{c->Value()};
         CustomShortcuts::Apply(edit, number);
         Require((c->Value() > low) || (low >= c->maxVal), "number steps up");
-        Require(SUCCEEDED(ValidateSettings(s)), "custom changes keep valid settings");
+        Require(SUCCEEDED(ValidateSettings(keyed)), "custom changes keep valid settings");
         Shortcuts::Custom missing{toggle};
         missing.name = L"No Such Setting";
         Require(!CustomShortcuts::Apply(edit, missing), "a removed setting does nothing");
@@ -148,14 +148,14 @@ int main()
         Custom shader{0, CustomMode::Toggle, 0, L"Shaders", ShaderCatalog[0].label, L"On/Off"};
         c = CustomShortcuts::Find(edit, shader);
         Require(c && c->hidden, "hidden shader switch");
-        const bool was{s.userShaders.shaders[0].enabled != 0};
+        const bool was{keyed.userShaders.shaders[0].enabled != 0};
         CustomShortcuts::Apply(edit, shader);
-        Require((s.userShaders.shaders[0].enabled != 0) != was, "key switches the shader");
+        Require((keyed.userShaders.shaders[0].enabled != 0) != was, "key switches the shader");
         Custom brightness{0, CustomMode::Up, 0, L"Color Adjustment", L"Picture Controls", L"Brightness"};
-        s.colorAdjustment = TRUE;
-        s.brightness = 0;
+        keyed.colorAdjustment = TRUE;
+        keyed.brightness = 0;
         CustomShortcuts::Apply(edit, brightness);
-        Require(std::abs(s.brightness - .02f) < 1e-6f, "brightness keeps its key step");
+        Require(std::abs(keyed.brightness - .02f) < 1e-6f, "brightness keeps its key step");
         Custom position{0, CustomMode::Next, 0, L"Shaders", ShaderCatalog[0].label, L"Chain Position"};
         Require(!CustomShortcuts::Find(edit, position), "chain position has no keys");
 

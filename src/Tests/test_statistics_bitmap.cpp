@@ -32,7 +32,7 @@ static void CheckClock()
     // An audio clock 0.01 % fast that advances in 1 ms steps, read 30 times a
     // second with some jitter: the fit finds the deviation.
     RateFit fit;
-    for (int i{0}; i <= 30U * 60U; ++i)
+    for (int i{0}; i <= 30 * 60; ++i)
     {
         const double seconds{100U + i / 30.0 + (i % 7U) * 0.0003};
         fit.Add(seconds, 5 + std::floor((seconds - 100) * (1 + 1e-4) / 0.001) * 0.001);
@@ -43,7 +43,7 @@ static void CheckClock()
     // A 50 ms step of the clock in the middle (a flush or resynchronisation)
     // must not tilt the result: the measurement starts over after it.
     RateFit stepped;
-    for (int i{0}; i <= 30U * 120U; ++i)
+    for (int i{0}; i <= 30 * 120; ++i)
     {
         const double seconds{i / 30.0}, step{seconds >= 60U ? 0.05 : 0U};
         stepped.Add(seconds, std::floor((seconds * (1 + 1e-5) + step) / 0.001) * 0.001);
@@ -51,7 +51,7 @@ static void CheckClock()
     Check((std::abs(stepped.Deviation() - 1e-5) < 2e-6) && (stepped.Span() < 61), "a 50 ms step does not tilt the fit");
 
     RefreshFit display;
-    for (int i{0}; i <= 24U * 20U; ++i)
+    for (int i{0}; i <= 24 * 20; ++i)
     {
         display.Add(10U + i / 23.9999, 1000U + i, 24U);
     }
@@ -294,7 +294,8 @@ int main()
         const int viewWidth{100}, viewHeight{75};
         Check(fitted.Submit(lines, viewWidth, viewHeight), "queue a full overlay for narrow scope bounds");
         const auto image{Wait(fitted, viewWidth)};
-        Check(image && (image->width <= viewWidth - 16U) && (image->height <= viewHeight),
+        Check(image && (static_cast<int>(image->width) <= viewWidth - 16) &&
+                  (static_cast<int>(image->height) <= viewHeight),
               "complete layout fits the area");
         int redRows{0};
         bool inRed{false};

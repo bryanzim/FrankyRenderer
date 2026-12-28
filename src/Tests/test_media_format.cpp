@@ -50,7 +50,7 @@ static void SdrIgnoresHdrMetadata()
     const auto tagged{[](const pl_color_transfer transfer)
                       {
                           VideoFrame frame;
-                          frame.color = {.primaries = PL_COLOR_PRIM_BT_709, .transfer = transfer};
+                          frame.color = {.primaries = PL_COLOR_PRIM_BT_709, .transfer = transfer, .hdr = {}};
                           frame.color.hdr.max_cll = 1000U;
                           frame.color.hdr.max_fall = 400U;
                           frame.color.hdr.max_luma = 1000U;

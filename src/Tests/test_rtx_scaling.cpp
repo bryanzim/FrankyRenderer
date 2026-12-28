@@ -245,31 +245,40 @@ int main()
                     // size: the driver's processor and cache stay, the frame is
                     // evaluated once more and keeps its number.
                     pl_rect2df whole{source.crop};
-                    const auto params{pl_render_default_params};
+                    const auto renderParams{pl_render_default_params};
                     const auto older{scaling.Get(
-                        d3d, context.Get(), source, 299, 1920, 1080, params, true, false, &whole, 1920, 1080)};
+                        d3d, context.Get(), source, 299, 1920, 1080, renderParams, true, false, &whole, 1920, 1080)};
                     auto first{scaling.Get(
-                        d3d, context.Get(), source, 300, 1920, 1080, params, true, false, &whole, 1920, 1080)};
+                        d3d, context.Get(), source, 300, 1920, 1080, renderParams, true, false, &whole, 1920, 1080)};
                     Require(older && first && (first->index > older->index), "frames get rising numbers");
                     const auto evaluated{scaling.Evaluations()};
                     const auto textures{scaling.TexturesCreated()};
                     pl_frame cropped{source};
                     cropped.crop = {0U, 8U, static_cast<float>(w), static_cast<float>(h) - 8U};
                     const auto moved{scaling.Get(
-                        d3d, context.Get(), cropped, 300, 1920, 1048, params, true, false, &whole, 1920, 1080)};
+                        d3d, context.Get(), cropped, 300, 1920, 1048, renderParams, true, false, &whole, 1920, 1080)};
                     Require(moved && (scaling.Evaluations() == evaluated + 1) && (moved->index == first->index),
                             "a new crop evaluates the frame once and keeps its number");
                     Require((moved->image.crop.x1 == 1920) && (moved->image.crop.y1 == 1048),
                             "picture of the new size");
                     Require(scaling.TexturesCreated() - textures <= 1, "a new crop needs one texture of the new size");
                     Require(
-                        (scaling.Get(
-                             d3d, context.Get(), source, 299, 1920, 1080, params, true, false, &whole, 1920, 1080) ==
-                         older) &&
+                        (scaling.Get(d3d,
+                                     context.Get(),
+                                     source,
+                                     299,
+                                     1920,
+                                     1080,
+                                     renderParams,
+                                     true,
+                                     false,
+                                     &whole,
+                                     1920,
+                                     1080) == older) &&
                             (scaling.Evaluations() == evaluated + 1),
                         "a new crop keeps the driver's processor and the other cached frames");
                     const auto next{scaling.Get(
-                        d3d, context.Get(), cropped, 301, 1920, 1048, params, true, false, &whole, 1920, 1080)};
+                        d3d, context.Get(), cropped, 301, 1920, 1048, renderParams, true, false, &whole, 1920, 1080)};
                     Require(next && (next->index > moved->index), "the next frame gets the next number");
                 }
                 Require(!scaling.Get(d3d, context.Get(), source, 124U, w, h, pl_render_default_params),
@@ -572,7 +581,8 @@ int main()
             context->Unmap(readback.Get(), 0);
             // Mid grey: about 0.51 of full scale in every channel.
             const int bitsOut{10}, mask{(1 << bitsOut) - 1};
-            const int r{pixel & mask}, g{(pixel >> bitsOut) & mask}, b{(pixel >> (2U * bitsOut)) & mask};
+            const int r{static_cast<int>(pixel & mask)}, g{static_cast<int>((pixel >> bitsOut) & mask)},
+                b{static_cast<int>((pixel >> (2U * bitsOut)) & mask)};
             const float scale{static_cast<float>(mask)};
             std::printf("RTX direct %s: grey -> %.3f %.3f %.3f\n",
                         variant == 0   ? "P010 SDR"

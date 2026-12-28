@@ -86,7 +86,7 @@ class FileSource final : public CBaseFilter, public IFileSourceFilter
         return 0;
     }
 
-    [[nodiscard]] CBasePin* GetPin(const [[maybe_unused]] int index) override
+    [[nodiscard]] CBasePin* GetPin([[maybe_unused]] const int index) override
     {
         return nullptr;
     }

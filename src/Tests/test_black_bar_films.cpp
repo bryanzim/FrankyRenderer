@@ -57,14 +57,14 @@ struct Film
                 {
                     n += f[y * FilmW + x] > 12U;
                 }
-                lit[y] += n > FilmW / 3U;
+                lit[y] += n > FilmW / 3;
             }
         }
-        while ((top < FilmH / 3U) && (lit[top] < 8U))
+        while ((top < FilmH / 3) && (lit[top] < 8))
         {
             ++top;
         }
-        while ((bottom > FilmH * 2U / 3U) && (lit[bottom - 1U] < 8U))
+        while ((bottom > FilmH * 2 / 3) && (lit[bottom - 1] < 8))
         {
             --bottom;
         }

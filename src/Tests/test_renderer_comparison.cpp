@@ -146,7 +146,13 @@ struct Shot
               static_cast<int>(client.bottom),
               std::vector<DWORD>(static_cast<std::size_t>(client.right) * client.bottom)};
     BITMAPINFO info{};
-    info.bmiHeader = {sizeof(BITMAPINFOHEADER), client.right, -client.bottom, 1U, 32U, BI_RGB};
+    info.bmiHeader = {};
+    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth = client.right;
+    info.bmiHeader.biHeight = -client.bottom;
+    info.bmiHeader.biPlanes = 1U;
+    info.bmiHeader.biBitCount = 32U;
+    info.bmiHeader.biCompression = BI_RGB;
     const HDC screen{::GetDC(nullptr)}, memory{::CreateCompatibleDC(screen)};
     void* bits{nullptr};
     const HBITMAP bitmap{::CreateDIBSection(screen, &info, DIB_RGB_COLORS, &bits, nullptr, 0)};

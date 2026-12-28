@@ -1,4 +1,6 @@
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 
 #include "DolbyVision/Runtime.h"
 #include "Renderer/Backend.h"
@@ -32,7 +34,7 @@ int main()
         {
             for (int x{0}; x < 64; ++x)
             {
-                video[y * 64U + x] = static_cast<std::uint8_t>(40U + (x >= 32U ? 45U : 0U) + (y >= 32U ? 95U : 0U));
+                video[y * 64 + x] = static_cast<std::uint8_t>(40U + (x >= 32 ? 45U : 0U) + (y >= 32 ? 95U : 0U));
             }
         }
         check(SUCCEEDED(backend.Upload(frame, video.data(), video.size())), "static test video");
@@ -78,7 +80,7 @@ int main()
         unsigned corrupt{0U};
         for (unsigned i{0U}; i < 600U; ++i)
         {
-            const int size{64U + 8U * (i % 4U)};
+            const int size{static_cast<int>(64U + 8U * (i % 4U))};
             std::vector<std::uint8_t> pixels;
             if (FAILED(backend.RenderOffscreen(size, size, pixels)) || (pixels != reference[size]))
             {

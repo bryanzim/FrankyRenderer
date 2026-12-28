@@ -247,7 +247,8 @@ int wmain(int argc, wchar_t** argv)
         ::MapWindowPoints(nullptr, host, reinterpret_cast<POINT*>(&r), 2);
         RECT client;
         ::GetClientRect(host, &client);
-        MONITORINFO monitor{sizeof(monitor)};
+        MONITORINFO monitor{};
+        monitor.cbSize = sizeof(monitor);
         ::GetMonitorInfoW(::MonitorFromWindow(host, MONITOR_DEFAULTTONEAREST), &monitor);
         RECT frameBounds;
         ::GetWindowRect(host, &frameBounds);
@@ -300,8 +301,8 @@ int wmain(int argc, wchar_t** argv)
             ::SendMessageW(host, WM_DRAWITEM, 0, reinterpret_cast<LPARAM>(&draw));
             // The frame follows the menu theme (default Indigo in the test root).
             const auto palette{CurrentMenuPalette()};
-            const auto frame{MenuColorRef(palette.app)};
-            if (::GetPixel(dc, 1, 1) != frame)
+            const auto frameColor{MenuColorRef(palette.app)};
+            if (::GetPixel(dc, 1, 1) != frameColor)
             {
                 return 20;
             }
@@ -320,7 +321,7 @@ int wmain(int argc, wchar_t** argv)
             draw.itemState = 0;
             ::SendMessageW(close, WM_MOUSELEAVE, 0, 0);
             ::SendMessageW(host, WM_DRAWITEM, 0, reinterpret_cast<LPARAM>(&draw));
-            if (::GetPixel(dc, 1, 1) != frame)
+            if (::GetPixel(dc, 1, 1) != frameColor)
             {
                 return 23;
             }
@@ -543,8 +544,8 @@ int wmain(int argc, wchar_t** argv)
             const HDC dc{::CreateCompatibleDC(nullptr)};
             const HBITMAP bitmap{::CreateBitmap(2, 2, 1, 32, nullptr)};
             const auto previous{::SelectObject(dc, bitmap)};
-            const HWND title{::FindWindowExW(host, nullptr, L"STATIC", L"FrankyRenderer")};
-            if (!title)
+            const HWND titleControl{::FindWindowExW(host, nullptr, L"STATIC", L"FrankyRenderer")};
+            if (!titleControl)
             {
                 return 41;
             }
@@ -553,14 +554,14 @@ int wmain(int argc, wchar_t** argv)
                                          ::GetDlgItem(host, 0x7f10),
                                          ::GetDlgItem(host, IDOK),
                                          ::GetDlgItem(host, IDCANCEL),
-                                         title})
+                                         titleControl})
             {
                 ::SetPixel(dc, 0, 0, RGB(255, 255, 255));
                 if ((!::SendMessageW(container, WM_ERASEBKGND, reinterpret_cast<WPARAM>(dc), 0)) ||
                     (::GetPixel(dc, 0, 0) != MenuColorRef(CurrentMenuPalette().app)))
                 {
                     std::printf("FAIL erase background for %s control %d: %08lX\n",
-                                container == title     ? "title"
+                                container == titleControl ? "title"
                                 : container == child   ? "page"
                                 : container == wrapper ? "wrapper"
                                                        : "button",
@@ -576,8 +577,8 @@ int wmain(int argc, wchar_t** argv)
         std::puts("PASS intermediate page containers erase with the menu background");
         std::puts("PASS close, OK, Cancel and title erase with the menu background");
         {
-            const HWND title{::FindWindowExW(host, nullptr, L"STATIC", L"FrankyRenderer")};
-            if (::GetWindowLongPtrW(title, GWL_EXSTYLE) & WS_EX_TRANSPARENT)
+            const HWND chromeTitle{::FindWindowExW(host, nullptr, L"STATIC", L"FrankyRenderer")};
+            if (::GetWindowLongPtrW(chromeTitle, GWL_EXSTYLE) & WS_EX_TRANSPARENT)
             {
                 return 42;
             }
@@ -608,12 +609,12 @@ int wmain(int argc, wchar_t** argv)
                     return result;
                 }};
             const std::array<HWND, 4U> controls{
-                ::GetDlgItem(host, IDOK), ::GetDlgItem(host, IDCANCEL), ::GetDlgItem(host, 0x7f10), title};
+                ::GetDlgItem(host, IDOK), ::GetDlgItem(host, IDCANCEL), ::GetDlgItem(host, 0x7f10), chromeTitle};
             std::vector<std::vector<DWORD>> before;
             for (const HWND control : controls)
             {
                 before.push_back(pixelsFor(control));
-                if (std::find(before.back().begin(), before.back().end(), 0x00ff00ff) != before.back().end())
+                if (std::find(before.back().begin(), before.back().end(), 0x00ff00ffU) != before.back().end())
                 {
                     return 43;
                 }
@@ -739,7 +740,8 @@ int wmain(int argc, wchar_t** argv)
         Check(page->SetPageSite(site.Get()), "page site");
         IUnknown* object{mock.Get()};
         Check(page->SetObjects(1, &object), "connect");
-        PROPPAGEINFO info{sizeof(info)};
+        PROPPAGEINFO info{};
+        info.cb = sizeof(info);
         Check(page->GetPageInfo(&info), "resource and title");
         if (!info.pszTitle || (info.size.cx < 500))
         {

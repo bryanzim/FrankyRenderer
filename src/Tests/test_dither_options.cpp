@@ -1,5 +1,7 @@
 // Every entry of the dither list must reach libplacebo as what its name says.
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 
 #include "Renderer/RenderOptions.h"
 

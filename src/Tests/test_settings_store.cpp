@@ -205,7 +205,7 @@ int main()
         }
 
         // Writes from this process are grouped; Flush writes what waits.
-        for (int i{1}; i <= 20U; ++i)
+        for (int i{1}; i <= 20; ++i)
         {
             loaded.brightness = i / 64.f;
             Require(SUCCEEDED(SaveSettings(loaded)), "slider change");

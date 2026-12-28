@@ -231,7 +231,7 @@ int main()
                     Check(SUCCEEDED(b.Upload(f, data.data(), data.size())), "upload");
                     Check(SUCCEEDED(b.Present()), "present");
                     text = b.StatisticsSnapshot();
-                    if ((i > 30U) && (text.find(L"(preparing)") == text.npos) && (text.find(L"FSRCNNX") != text.npos))
+                    if ((i > 30) && (text.find(L"(preparing)") == text.npos) && (text.find(L"FSRCNNX") != text.npos))
                     {
                         break;
                     }
@@ -310,7 +310,7 @@ int main()
                                   Check(SUCCEEDED(b.Upload(f, data.data(), data.size())), "upload");
                                   Check(SUCCEEDED(b.Present()), "present");
                                   text = b.StatisticsSnapshot();
-                                  if ((i > 30U) && (text.find(L"(preparing)") == text.npos) &&
+                                  if ((i > 30) && (text.find(L"(preparing)") == text.npos) &&
                                       (!shader || (text.find(L"CfL") != text.npos)))
                                   {
                                       break;
@@ -385,7 +385,7 @@ int main()
             Check(SUCCEEDED(b.Upload(f, data.data(), data.size())), "upload");
             Check(SUCCEEDED(b.Present()), "present");
             text = b.StatisticsSnapshot();
-            if ((i > 30U) && (text.find(L"(preparing)") == text.npos) && (text.find(L"RAVU") != text.npos))
+            if ((i > 30) && (text.find(L"(preparing)") == text.npos) && (text.find(L"RAVU") != text.npos))
             {
                 break;
             }
@@ -466,8 +466,8 @@ int main()
             for (int x{0}; x < 1280; ++x)
             {
                 data[static_cast<std::size_t>(y) * 1280U + x] =
-                    (y < 36U) || (y >= 684U)                                     ? 16U
-                    : ((y >= 358U) && (y < 362U)) || ((x >= 638U) && (x < 642U)) ? 235U
+                    (y < 36) || (y >= 684)                                     ? 16U
+                    : ((y >= 358) && (y < 362)) || ((x >= 638) && (x < 642)) ? 235U
                                                                                  : 110U;
             }
         }
@@ -519,7 +519,7 @@ int main()
             Check(SUCCEEDED(b.Upload(f, data.data(), data.size())), "upload");
             Check(SUCCEEDED(b.Present()), "present");
             text = b.StatisticsSnapshot();
-            if ((i > 30U) && (text.find(L"(preparing)") == text.npos) && (text.find(L"RAVU") != text.npos) &&
+            if ((i > 30) && (text.find(L"(preparing)") == text.npos) && (text.find(L"RAVU") != text.npos) &&
                 (!c.detect || (text.find(L"crop on") != text.npos)))
             {
                 break;
@@ -546,7 +546,7 @@ int main()
                               double sum{0}, weight{0};
                               for (std::size_t i{0U}; i < v.size(); ++i)
                               {
-                                  if (v[i] > peak * 3U / 4U)
+                                  if (v[i] > peak * 3 / 4)
                                   {
                                       sum += static_cast<double>(i), ++weight;
                                   }
@@ -646,7 +646,7 @@ int main()
                                   {
                                       present();
                                       text = b.StatisticsSnapshot();
-                                      if ((i > 30U) && (text.find(L"(preparing)") == text.npos))
+                                      if ((i > 30) && (text.find(L"(preparing)") == text.npos))
                                       {
                                           break;
                                       }
@@ -661,15 +661,15 @@ int main()
             settle();
             ::SetWindowPos(window, nullptr, 0, 0, screenW, screenH, SWP_NOZORDER | SWP_NOACTIVATE);
             // The picture goes on plainly until ArtCNN is compiled.
-            double worst{0};
+            double fullscreenWorst{0};
             int plain{0};
             for (int i{0}; i < 3000; ++i)
             {
-                worst = std::max(worst, present());
+                fullscreenWorst = std::max(fullscreenWorst, present());
                 text = b.StatisticsSnapshot();
                 const bool preparing{text.find(L"(preparing)") != text.npos};
                 plain += preparing;
-                if (!preparing && (i >= 15U))
+                if (!preparing && (i >= 15))
                 {
                     break;
                 }
@@ -678,7 +678,7 @@ int main()
             Check(!shader || ((text.find(L"ArtCNN") != text.npos) && (text.find(L"(off at this size)") == text.npos) &&
                               (text.find(L"(preparing)") == text.npos)),
                   "ArtCNN runs at full screen");
-            stalls[shader] = worst;
+            stalls[shader] = fullscreenWorst;
             // A try that met a shader still compiling is no error (issue #82
             // log: "incompatible signature" at each new size).
             const auto error{b.LastError()};
@@ -692,7 +692,7 @@ int main()
                         screenW,
                         screenH,
                         shader ? "with ArtCNN" : "without shaders",
-                        worst,
+                        fullscreenWorst,
                         plain,
                         rtxRow.c_str());
             b.SetWindow(nullptr);

@@ -53,8 +53,8 @@ class CMediaSampleSideData : public CMediaSample, public IMediaSideData
     STDMETHODIMP_(ULONG) Release();
 
     // IMediaSideData
-    STDMETHODIMP SetSideData(const GUID guidType, const BYTE* const pData, const size_t size);
-    STDMETHODIMP GetSideData(const GUID guidType, const BYTE** pData, size_t* pSize);
+    STDMETHODIMP SetSideData(GUID guidType, const BYTE* pData, size_t size);
+    STDMETHODIMP GetSideData(GUID guidType, const BYTE** pData, size_t* pSize);
 
   private:
     void ReleaseSideData();

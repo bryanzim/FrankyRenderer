@@ -75,7 +75,7 @@ int main()
         BlackBarDetector detector;
         detector.Observe(pixels.data(), width, height, width * 4U, 640U, 480U, settings, 0U);
         Require(!detector.measured, "alpha does not turn a black picture into content");
-        for (int y{8}; y < height - 8U; ++y)
+        for (int y{8}; y < height - 8; ++y)
         {
             for (int x{0}; x < width; ++x)
             {
@@ -99,7 +99,7 @@ int main()
         const auto credits{[&]
                            {
                                std::vector<std::uint8_t> pixels(width * height * 4U, 0U);
-                               for (int y{10}; y < height - 10U; ++y)
+                               for (int y{10}; y < height - 10; ++y)
                                {
                                    const int line{(y - 10) / 8};
                                    if ((y - 10) % 8 >= 6)
@@ -119,7 +119,7 @@ int main()
         const auto letterbox{[&]
                              {
                                  std::vector<std::uint8_t> pixels(width * height * 4U, 0U);
-                                 for (int y{18}; y < height - 18U; ++y)
+                                 for (int y{18}; y < height - 18; ++y)
                                  {
                                      for (int x{0}; x < width; ++x)
                                      {
@@ -158,7 +158,7 @@ int main()
         // black. Only the bars above and below may be cropped, never a side.
         constexpr int width{256}, height{144};
         std::vector<std::uint8_t> pixels(width * height * 4U, 0U);
-        for (int y{18}; y < height - 18U; ++y)
+        for (int y{18}; y < height - 18; ++y)
         {
             for (int x{40}; x < width; ++x)
             {
@@ -178,9 +178,9 @@ int main()
                 "a dark side of the picture is never cropped as a bar");
         // The same with a dark right side.
         std::vector<std::uint8_t> right(width * height * 4U, 0U);
-        for (int y{18}; y < height - 18U; ++y)
+        for (int y{18}; y < height - 18; ++y)
         {
-            for (int x{0}; x < width - 60U; ++x)
+            for (int x{0}; x < width - 60; ++x)
             {
                 right[(y * width + x) * 4U] = static_cast<std::uint8_t>(60U + (x + y) % 120U);
             }
@@ -230,7 +230,7 @@ int main()
         for (int sample{0}; sample < 4; ++sample)
         {
             auto pixels{scene(16U)};
-            for (int y{height - 15U}; y < height; ++y)
+            for (int y{height - 15}; y < height; ++y)
             {
                 std::fill_n(pixels.begin() + y * width * 4U, width * 4U, static_cast<std::uint8_t>(0U));
             }
@@ -266,7 +266,7 @@ int main()
                             }
                             if (caption)
                             {
-                                for (int y{height - 12U}; y < height - 6U; ++y)
+                                for (int y{height - 12}; y < height - 6; ++y)
                                 {
                                     for (int x{70}; x < 186; ++x)
                                     {
@@ -416,7 +416,7 @@ int main()
                                    {
                                        std::uint8_t* const p{&pixels[(static_cast<std::size_t>(y) * width + x) * 4U]};
                                        p[3U] = 255U;
-                                       if ((y >= 60U) && (y < height - 60U))
+                                       if ((y >= 60) && (y < height - 60))
                                        {
                                            p[0U] = p[1U] = p[2U] =
                                                static_cast<std::uint8_t>(80U + (x * 7U + y * 3U) % 120U);
@@ -425,8 +425,8 @@ int main()
                                        {
                                            p[0U] = p[1U] = p[2U] = (x / 13U) % 2U ? 180U : 16U;
                                        }
-                                       if (text && (y >= height - 40U) && (y < height - 30U) && (x >= 200U) &&
-                                           (x < 520U) && (x % 6U < 4U))
+                                       if (text && (y >= height - 40) && (y < height - 30) && (x >= 200) &&
+                                           (x < 520) && (x % 6 < 4))
                                        {
                                            p[0U] = p[1U] = p[2U] = 230U;
                                        }

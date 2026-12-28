@@ -106,7 +106,7 @@ class BaseLayerMetadataReader
         for (std::size_t i{2U}; i < size; ++i)
         {
             const std::uint8_t value{nal[i]};
-            if ((zeros >= 2U) && (value == 3U))
+            if ((zeros >= 2) && (value == 3U))
             {
                 zeros = 0;
                 continue;
@@ -219,7 +219,7 @@ class BaseLayerMetadataReader
                        lengthSize,
                        [&](const std::uint8_t* const nal, const std::size_t length)
                        {
-                           const int type{(nal[0U] >> 1U) & 63U};
+                           const int type{static_cast<int>((nal[0U] >> 1U) & 63U)};
                            if ((type == 62U) && !result.dovi)
                            {
                                result.dovi = Tolerant([&] { return parser.ParseSingleLayer(nal, length); });
