@@ -1,19 +1,22 @@
-#include "Renderer/Backend.h"
-#include "Renderer/MotionTiming.h"
-#include <algorithm>
-#include <atomic>
-#include <chrono>
-#include <cstdio>
-#include <cstdlib>
-#include <thread>
-#include <vector>
-
 // Copy-back decoding delivers 4K P010 pictures in CPU memory (25 MB each).
 // Copying one into the GPU under the render lock took up to 18 ms; presenting
 // the previous picture waited for it and missed its refresh (repeated and late
 // refreshes). The render lock must stay free while a picture is copied.
 
-static void Require(bool ok, const char* text)
+#include "Renderer/Backend.h"
+#include "Renderer/MotionTiming.h"
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <thread>
+#include <vector>
+
+static void Require(const bool ok, const char* const text)
 {
     if (!ok)
     {
@@ -28,7 +31,7 @@ int main()
     RenderSettings settings;
     settings.peakDetect = settings.colorAdjustment = false;
     Require(SUCCEEDED(backend.SetSettings(settings)), "settings");
-    VideoFrame frame = {};
+    VideoFrame frame{};
     frame.width = 3840;
     frame.height = 2160;
     frame.stride = 3840 * 2;
@@ -36,31 +39,31 @@ int main()
     frame.aspectX = 16;
     frame.aspectY = 9;
     frame.color = pl_color_space_hdr10;
-    std::vector<uint8_t> picture(size_t(frame.stride) * frame.height * 3 / 2, 0x40);
-    uint64_t id = 0;
+    const std::vector<std::uint8_t> picture(static_cast<std::size_t>(frame.stride) * frame.height * 3U / 2U, 0x40U);
+    std::uint64_t id{0U};
     Require(SUCCEEDED(backend.CaptureUpload(frame, picture.data(), picture.size(), id)) && id, "first 4K upload");
-    std::atomic<bool> stop = false;
-    std::atomic<int> uploads = 0;
+    std::atomic<bool> stop{false};
+    std::atomic<int> uploads{0};
     std::thread uploader(
         [&]
         {
             while (!stop)
             {
-                uint64_t next = 0;
+                std::uint64_t next{0U};
                 Require(SUCCEEDED(backend.CaptureUpload(frame, picture.data(), picture.size(), next)),
                         "4K upload while presenting");
                 ++uploads;
             }
         });
     // Stand-in for the presenting thread: a call that takes the render lock.
-    double longest = 0;
-    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    double longest{0};
+    const auto end{std::chrono::steady_clock::now() + std::chrono::seconds(3)};
     while (std::chrono::steady_clock::now() < end)
     {
-        const auto start = std::chrono::steady_clock::now();
+        const auto start{std::chrono::steady_clock::now()};
         backend.SetGeometry(RECT{}, RECT{});
-        const double waited =
-            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        const double waited{
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()};
         longest = std::max(longest, waited);
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }

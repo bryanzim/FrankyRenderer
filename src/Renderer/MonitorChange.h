@@ -1,14 +1,19 @@
 #pragma once
-#include <windows.h>
-#include <algorithm>
-#include <vector>
 
 // Moving a host does not necessarily move/repaint its child video window.
 // Listen only to location events in this process, on the video's UI thread.
 // No polling, host subclass, renderer pointer or cross-process injection.
+
+#ifdef _WIN32
+#include <Windows.h>
+#endif
+
+#include <algorithm>
+#include <vector>
+
 namespace MonitorChange
 {
-inline constexpr UINT Message = WM_APP + 0x4b2;
+inline constexpr UINT Message{WM_APP + 0x4b2U};
 
 struct Entry
 {
@@ -17,55 +22,73 @@ struct Entry
 };
 
 inline thread_local std::vector<Entry> windows;
-inline thread_local HWINEVENTHOOK hook = nullptr;
+inline thread_local HWINEVENTHOOK hook{nullptr};
 
-inline void Observe(HWND changed)
+inline void Observe(const HWND changed)
 {
     for (auto& entry : windows)
     {
-        if (changed != entry.video && changed != GetAncestor(entry.video, GA_ROOT))
+        if ((changed != entry.video) && (changed != ::GetAncestor(entry.video, GA_ROOT)))
+        {
             continue;
-        const auto next = MonitorFromWindow(entry.video, MONITOR_DEFAULTTONEAREST);
-        if (next && next != entry.monitor)
+        }
+        auto next{::MonitorFromWindow(entry.video, MONITOR_DEFAULTTONEAREST)};
+        if (next && (next != entry.monitor))
         {
             entry.monitor = next;
-            PostMessageW(entry.video, Message, 0, 0);
+            ::PostMessageW(entry.video, Message, 0U, 0U);
         }
     }
 }
 
-inline void CALLBACK Procedure(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG object, LONG child, DWORD, DWORD)
+inline void CALLBACK Procedure([[maybe_unused]] const HWINEVENTHOOK eventHook,
+                               const DWORD event,
+                               const HWND hwnd,
+                               const LONG object,
+                               const LONG child,
+                               [[maybe_unused]] const DWORD thread,
+                               [[maybe_unused]] const DWORD time)
 {
-    if (event == EVENT_OBJECT_LOCATIONCHANGE && object == OBJID_WINDOW && child == CHILDID_SELF)
+    if ((event == EVENT_OBJECT_LOCATIONCHANGE) && (object == OBJID_WINDOW) && (child == CHILDID_SELF))
+    {
         Observe(hwnd);
+    }
 }
 
-inline void Attach(HWND video)
+inline void Attach(const HWND video)
 {
-    if (GetWindowThreadProcessId(video, nullptr) != GetCurrentThreadId())
+    if (::GetWindowThreadProcessId(video, nullptr) != ::GetCurrentThreadId())
+    {
         return;
-    if (std::any_of(windows.begin(), windows.end(), [&](const Entry& e) { return e.video == video; }))
+    }
+    if (std::any_of(windows.begin(), windows.end(), [&](Entry& e) { return e.video == video; }))
+    {
         return;
+    }
     if (!hook)
-        hook = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE,
-                               EVENT_OBJECT_LOCATIONCHANGE,
-                               nullptr,
-                               Procedure,
-                               GetCurrentProcessId(),
-                               0,
-                               WINEVENT_OUTOFCONTEXT);
+    {
+        hook = ::SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE,
+                                 EVENT_OBJECT_LOCATIONCHANGE,
+                                 nullptr,
+                                 Procedure,
+                                 ::GetCurrentProcessId(),
+                                 0,
+                                 WINEVENT_OUTOFCONTEXT);
+    }
     if (hook)
-        windows.push_back({video, MonitorFromWindow(video, MONITOR_DEFAULTTONEAREST)});
+    {
+        windows.push_back({video, ::MonitorFromWindow(video, MONITOR_DEFAULTTONEAREST)});
+    }
 }
 
-inline void Detach(HWND video)
+inline void Detach(const HWND video)
 {
-    windows.erase(std::remove_if(windows.begin(), windows.end(), [&](const Entry& e) { return e.video == video; }),
+    windows.erase(std::remove_if(windows.begin(), windows.end(), [&](Entry& e) { return e.video == video; }),
                   windows.end());
     if (windows.empty() && hook)
     {
-        UnhookWinEvent(hook);
+        ::UnhookWinEvent(hook);
         hook = nullptr;
     }
 }
-}
+} // namespace MonitorChange

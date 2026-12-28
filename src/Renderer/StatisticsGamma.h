@@ -1,13 +1,24 @@
 #pragma once
 // The "Gamma" statistics row: the source's transfer and what the display gets,
 // with the gamma settings as chosen (e.g. 2.35, not the nearest built-in curve).
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+
+#ifdef _WIN32
+#include <Windows.h>
+#endif
+
 #include <libplacebo/colorspace.h>
+
+#include <array>
 #include <cstdio>
 #include <string>
 
 namespace StatisticsGamma
 {
-inline std::wstring Name(pl_color_transfer transfer)
+[[nodiscard]] inline std::wstring Name(const pl_color_transfer transfer)
 {
     switch (transfer)
     {
@@ -51,58 +62,76 @@ inline std::wstring Name(pl_color_transfer transfer)
 }
 
 // A gamma setting in hundredths (235 = 2.35).
-inline std::wstring Curve(int hundredths)
+[[nodiscard]] inline std::wstring Curve(const int hundredths)
 {
-    wchar_t text[16];
-    swprintf_s(text, L"%d.%02d", hundredths / 100, hundredths % 100);
-    return text;
+    std::array<wchar_t, 16U> text{};
+    ::swprintf_s(text.data(), text.size(), L"%d.%02d", hundredths / 100, hundredths % 100);
+    return text.data();
 }
 
 struct Output
 {
-    pl_color_transfer transfer = PL_COLOR_TRC_UNKNOWN; // what the renderer writes
-    bool hdr = false;                                  // HDR output (Windows HDR / native)
-    bool icc = false;                                  // an ICC profile describes the display
-    int sdrGamma = 0;                                  // SDR Gamma Processing in use (hundredths)
-    bool unchanged = false;                            // SDR signal passed to the display as it is
-    int displayGamma = 0;                              // Display Gamma: 0 auto, 1 BT.1886, else hundredths
-    int displayContrast = 0;                           // for BT.1886; 0 = infinite
+    pl_color_transfer transfer{PL_COLOR_TRC_UNKNOWN}; // what the renderer writes
+    bool hdr{false};                                  // HDR output (Windows HDR / native)
+    bool icc{false};                                  // an ICC profile describes the display
+    int sdrGamma{0};                                  // SDR Gamma Processing in use (hundredths)
+    bool unchanged{false};                            // SDR signal passed to the display as it is
+    int displayGamma{0};                              // Display Gamma: 0 auto, 1 BT.1886, else hundredths
+    int displayContrast{0};                           // for BT.1886; 0 = infinite
 };
 
 // e.g. "source BT.1886 → output unchanged", "source PQ → output BT.1886 (1000:1)",
 // "source BT.1886 → output shown as 2.40 on display 2.20"
-inline std::wstring Text(pl_color_transfer source, const Output& out)
+[[nodiscard]] inline std::wstring Text(const pl_color_transfer source, const Output& out)
 {
-    const auto display = [&]
-    {
-        if (out.displayGamma == 1)
-            return L"BT.1886 (" +
-                   (out.displayContrast > 0 ? std::to_wstring(out.displayContrast) + L":1"
-                                            : std::wstring(L"infinite contrast")) +
-                   L")";
-        if (out.displayGamma >= 100)
-            return Curve(out.displayGamma);
-        return Name(out.transfer);
-    };
+    const auto display{[&]
+                       {
+                           if (out.displayGamma == 1)
+                           {
+                               return L"BT.1886 (" +
+                                      (out.displayContrast > 0 ? std::to_wstring(out.displayContrast) + L":1"
+                                                               : std::wstring(L"infinite contrast")) +
+                                      L")";
+                           }
+                           if (out.displayGamma >= 100)
+                           {
+                               return Curve(out.displayGamma);
+                           }
+                           return Name(out.transfer);
+                       }};
     std::wstring shown;
     if (out.icc)
+    {
         shown = L"ICC profile";
+    }
     else if (out.hdr)
+    {
         shown = Name(out.transfer) + L" (HDR)";
-    else if (out.transfer == PL_COLOR_TRC_LINEAR || out.transfer == PL_COLOR_TRC_SCRGB)
+    }
+    else if ((out.transfer == PL_COLOR_TRC_LINEAR) || (out.transfer == PL_COLOR_TRC_SCRGB))
+    {
         shown = Name(out.transfer);
+    }
     else if (out.sdrGamma > 0)
+    {
         shown = L"shown as " + Curve(out.sdrGamma) + L" on display " + display();
+    }
     else if (pl_color_transfer_is_hdr(source) || !out.unchanged)
+    {
         shown = display();
+    }
     else
     {
         // SDR stays as it is: a chosen display gamma is not used for it.
         shown = L"unchanged";
         if (out.displayGamma == 1)
+        {
             shown += L" (Display Gamma BT.1886 not used)";
+        }
         else if (out.displayGamma >= 100)
+        {
             shown += L" (Display Gamma " + Curve(out.displayGamma) + L" not used)";
+        }
     }
     return L"source " + Name(source) + L" → output " + shown;
 }

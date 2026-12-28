@@ -1,10 +1,22 @@
 #pragma once
-#include <libplacebo/options.h>
-#include <cstring>
-#include <cmath>
-#include <cstdlib>
 
 // Append-only indices: persisted overrides are tied to these keys.
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+
+#ifdef _WIN32
+#include <Windows.h>
+#endif
+
+#include <libplacebo/options.h>
+
+#include <array>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+
 struct MappingOption
 {
     const char* key;
@@ -13,7 +25,7 @@ struct MappingOption
     const wchar_t* help;
 };
 
-inline constexpr MappingOption MappingOptions[] = {
+inline constexpr std::array<MappingOption, 34U> MappingOptions{{
     {"knee_adaptation", L"Knee Adaptation", 0, L"Adapt the knee to scene brightness. Used by ST 2094 and Spline."},
     {"knee_minimum", L"Knee Minimum", 0, L"Lower bound for the adaptive knee, in PQ-normalized space."},
     {"knee_maximum", L"Knee Maximum", 0, L"Upper bound for the adaptive knee, in PQ-normalized space."},
@@ -105,78 +117,102 @@ inline constexpr MappingOption MappingOptions[] = {
      L"Tone Mapping Metadata",
      6,
      L"Default retains automatic Dolby Vision / HDR10+ metadata selection. A manual choice overrides it."},
-};
-inline constexpr int MappingOptionCount = sizeof(MappingOptions) / sizeof(MappingOptions[0]);
+}};
+inline constexpr int MappingOptionCount{static_cast<int>(MappingOptions.size())};
 
 struct ColorMappingSettings
 {
-    char values[MappingOptionCount][32] = {};
+    std::array<std::array<char, 32U>, MappingOptionCount> values{};
 };
 
-inline int MappingIndex(const char* key)
+[[nodiscard]] inline int MappingIndex(const char* const key)
 {
-    for (int i = 0; i < MappingOptionCount; i++)
-        if (!strcmp(key, MappingOptions[i].key))
+    for (int i{0}; i < MappingOptionCount; ++i)
+    {
+        if (!std::strcmp(key, MappingOptions[i].key))
+        {
             return i;
+        }
+    }
     return -1;
 }
 
-inline bool ApplyMappingOverrides(pl_options options, const ColorMappingSettings& s)
+[[nodiscard]] inline bool ApplyMappingOverrides(const pl_options options, const ColorMappingSettings& s)
 {
-    for (int i = 0; i < MappingOptionCount; i++)
+    for (int i{0}; i < MappingOptionCount; ++i)
     {
-        const auto* value = s.values[i];
+        const auto* const value{s.values[i].data()};
         if (strnlen_s(value, 32) >= 32)
-            return false;
-        const auto opt = pl_find_option(MappingOptions[i].key);
-        if (!opt)
-            return false;
-        if (value[0] && (opt->type == PL_OPT_FLOAT || opt->type == PL_OPT_INT))
         {
-            char* end = nullptr;
-            const double number = strtod(value, &end);
-            if (end == value || *end || !std::isfinite(number) ||
-                (opt->type == PL_OPT_INT && std::floor(number) != number))
+            return false;
+        }
+        const auto opt{pl_find_option(MappingOptions[i].key)};
+        if (!opt)
+        {
+            return false;
+        }
+        if (value[0] && ((opt->type == PL_OPT_FLOAT) || (opt->type == PL_OPT_INT)))
+        {
+            char* end{nullptr};
+            const double number{std::strtod(value, &end)};
+            if ((end == value) || *end || !std::isfinite(number) ||
+                ((opt->type == PL_OPT_INT) && (std::floor(number) != number)))
+            {
                 return false;
+            }
         }
         if (value[0] && !pl_options_set_str(options, MappingOptions[i].key, value))
+        {
             return false;
+        }
     }
-    const auto& m = options->color_map_params;
-    const auto& t = m.tone_constants;
-    if (!(t.knee_minimum > 0 && t.knee_minimum < .5f && t.knee_maximum > .5f && t.knee_maximum < 1))
+    auto& m{options->color_map_params};
+    auto& t{m.tone_constants};
+    if (!((t.knee_minimum > 0) && (t.knee_minimum < .5f) && (t.knee_maximum > .5f) && (t.knee_maximum < 1)))
+    {
         return false;
-    if (t.knee_default < t.knee_minimum || t.knee_default > t.knee_maximum)
+    }
+    if ((t.knee_default < t.knee_minimum) || (t.knee_default > t.knee_maximum))
+    {
         return false;
-    if (!(t.reinhard_contrast > 0 && t.reinhard_contrast < 1 && t.linear_knee > 0 && t.linear_knee < 1))
+    }
+    if (!((t.reinhard_contrast > 0) && (t.reinhard_contrast < 1) && (t.linear_knee > 0) && (t.linear_knee < 1)))
+    {
         return false;
-    const auto& r = m.visualize_rect;
-    if (!std::isfinite(r.x0) || !std::isfinite(r.y0) || !std::isfinite(r.x1) || !std::isfinite(r.y1) || r.x0 < 0 ||
-        r.y0 < 0 || r.x1 > 1 || r.y1 > 1 || r.x0 >= r.x1 || r.y0 >= r.y1)
+    }
+    const auto& r{m.visualize_rect};
+    if (!std::isfinite(r.x0) || !std::isfinite(r.y0) || !std::isfinite(r.x1) || !std::isfinite(r.y1) || (r.x0 < 0) ||
+        (r.y0 < 0) || (r.x1 > 1) || (r.y1 > 1) || (r.x0 >= r.x1) || (r.y0 >= r.y1))
+    {
         return false;
+    }
     return std::isfinite(m.visualize_hue) && std::isfinite(m.visualize_theta) &&
-           std::abs(m.visualize_hue) <= 3.141593f && m.visualize_theta >= 0 && m.visualize_theta <= 1.570797f;
+           (std::abs(m.visualize_hue) <= 3.141593f) && (m.visualize_theta >= 0) && (m.visualize_theta <= 1.570797f);
 }
 
-inline bool ValidMappingOverrides(const ColorMappingSettings& s)
+[[nodiscard]] inline bool ValidMappingOverrides(const ColorMappingSettings& s)
 {
-    auto o = pl_options_alloc(nullptr);
+    auto o{pl_options_alloc(nullptr)};
     if (!o)
+    {
         return false;
+    }
     pl_options_reset(o, &pl_render_default_params);
-    const bool ok = ApplyMappingOverrides(o, s);
+    const bool ok{ApplyMappingOverrides(o, s)};
     pl_options_free(&o);
     return ok;
 }
 
-template <class Settings> bool ValidCombinedMapping(const Settings& s)
+template <class Settings> [[nodiscard]] bool ValidCombinedMapping(const Settings& s)
 {
-    auto o = pl_options_alloc(nullptr);
+    auto o{pl_options_alloc(nullptr)};
     if (!o)
+    {
         return false;
+    }
     pl_options_reset(o, &pl_render_default_params);
-    auto& m = o->color_map_params;
-    auto& t = m.tone_constants;
+    auto& m{o->color_map_params};
+    auto& t{m.tone_constants};
     t.knee_adaptation = s.kneeAdaptation;
     t.knee_minimum = s.kneeMinimum;
     t.knee_maximum = s.kneeMaximum;
@@ -188,7 +224,7 @@ template <class Settings> bool ValidCombinedMapping(const Settings& s)
     m.gamut_constants.softclip_knee = s.softclipKnee;
     m.contrast_recovery = s.contrastRecovery;
     m.contrast_smoothness = s.contrastSmoothness;
-    const bool ok = ApplyMappingOverrides(o, s.colorMapping);
+    const bool ok{ApplyMappingOverrides(o, s.colorMapping)};
     pl_options_free(&o);
     return ok;
 }

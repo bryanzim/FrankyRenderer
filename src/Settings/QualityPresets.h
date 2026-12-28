@@ -1,21 +1,25 @@
 #pragma once
-#include "Settings/Settings.h"
-#include "Settings/SettingsIni.h"
-#include "Settings/SettingsStore.h"
-#include <algorithm>
-#include <mutex>
-#include <cstdint>
-#include <cstring>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
 
 // libplacebo's render presets (pl_render_fast_params, pl_render_default_params,
 // pl_render_high_quality_params) expressed in the settings they differ in.
 // Applying one is a starting point: HDR mode, shaders, Smooth Motion and all
 // other settings stay as they are.
-inline constexpr const wchar_t* QualityPresetNames[] = {L"Fast", L"Default", L"High Quality"};
-inline constexpr const wchar_t* QualityPresetDescriptions[] = {
+
+#include "Settings/Settings.h"
+#include "Settings/SettingsIni.h"
+#include "Settings/SettingsStore.h"
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <mutex>
+
+inline constexpr std::array<const wchar_t*, 3U> QualityPresetNames{L"Fast", L"Default", L"High Quality"};
+inline constexpr std::array<const wchar_t*, 3U> QualityPresetDescriptions{
     L"For weak integrated GPUs.", L"Balanced. Fine for most PCs.", L"Sharpest picture. For dedicated GPUs."};
 
 struct QualityPreset
@@ -27,20 +31,21 @@ struct QualityPreset
 };
 
 // Measured from the libplacebo runtime; "none" is plain GPU texture sampling.
-inline constexpr QualityPreset QualityPresets[] = {
-    {"none", "none", FALSE, FALSE, 3, 100.f, 0.f},
-    {"auto", "auto", FALSE, TRUE, 0, 100.f, 0.f},
-    {"ewa_lanczossharp", "auto", TRUE, TRUE, 0, 99.995f, .3f},
-};
+inline constexpr std::array<QualityPreset, 3U> QualityPresets{
+    {{"none", "none", FALSE, FALSE, 3, 100.f, 0.f},
+     {"auto", "auto", FALSE, TRUE, 0, 100.f, 0.f},
+     {"ewa_lanczossharp", "auto", TRUE, TRUE, 0, 99.995f, .3f}}};
 
 inline void ApplyQualityPreset(PlaceboSettings& s, const QualityPreset& p)
 {
-    for (int role = 0; role < 4; role++)
+    for (int role{0}; role < 4; ++role)
     {
-        auto& f = s.scaling.filters[role];
+        auto& f{s.scaling.filters[role]};
         f = {};
         if (role < 2)
-            strcpy_s(f.filter, role ? p.downscaler : p.upscaler);
+        {
+            ::strcpy_s(f.filter.data(), f.filter.size(), role ? p.downscaler : p.upscaler);
+        }
     }
     s.scaling.antiringing = -1;
     s.deband = p.deband;
@@ -56,8 +61,10 @@ inline void ApplyQualityPreset(PlaceboSettings& s, const QualityPreset& p)
 // The settings the presets and the measurement change.
 inline void CopyQualitySettings(const PlaceboSettings& from, PlaceboSettings& to)
 {
-    for (int role = 0; role < 4; role++)
+    for (int role{0}; role < 4; ++role)
+    {
         to.scaling.filters[role] = from.scaling.filters[role];
+    }
     to.scaling.antiringing = from.scaling.antiringing;
     to.deband = from.deband;
     to.debandIterations = from.debandIterations;
@@ -74,32 +81,37 @@ inline void CopyQualitySettings(const PlaceboSettings& from, PlaceboSettings& to
 // Own values a preset replaced, kept for the Custom entry per display or
 // profile in the settings file: [Settings\CustomQuality\<key>], only the
 // settings CopyQualitySettings takes over, as "Section.key" lines.
-inline std::wstring CustomQualityPath(const std::wstring& key)
+[[nodiscard]] inline std::wstring CustomQualityPath(const std::wstring& key)
 {
     return SettingsStore::Root() + L"\\CustomQuality\\" + key;
 }
 
-inline bool QualityEntry(const std::string& section, const std::string& key)
+[[nodiscard]] inline bool QualityEntry(const std::string& section, const std::string& key)
 {
-    static const char* const renderer[] = {"deband",
-                                           "debandIterations",
-                                           "debandThreshold",
-                                           "debandRadius",
-                                           "debandGrain",
-                                           "ditherMethod",
-                                           "ditherTemporal",
-                                           "peakDetect",
-                                           "peakPercentile",
-                                           "contrastRecovery"};
+    static constexpr std::array<const char*, 10U> renderer{"deband",
+                                                           "debandIterations",
+                                                           "debandThreshold",
+                                                           "debandRadius",
+                                                           "debandGrain",
+                                                           "ditherMethod",
+                                                           "ditherTemporal",
+                                                           "peakDetect",
+                                                           "peakPercentile",
+                                                           "contrastRecovery"};
     if (section == "Renderer")
-        return std::any_of(std::begin(renderer), std::end(renderer), [&](const char* name) { return key == name; });
-    return section == "Scaling" || (section.starts_with("Scaling.") && section != "Scaling.frame_mixer");
+    {
+        return std::any_of(
+            std::begin(renderer), std::end(renderer), [&](const char* const name) { return key == name; });
+    }
+    return (section == "Scaling") || (section.starts_with("Scaling.") && (section != "Scaling.frame_mixer"));
 }
 
-inline bool StoreCustomQuality(const std::wstring& key, const PlaceboSettings& s)
+[[nodiscard]] inline bool StoreCustomQuality(const std::wstring& key, const PlaceboSettings& s)
 {
     if (key.empty())
+    {
         return false;
+    }
     PlaceboSettings quality;
     CopyQualitySettings(s, quality);
     SettingsIni::Entries entries;
@@ -107,9 +119,11 @@ inline bool StoreCustomQuality(const std::wstring& key, const PlaceboSettings& s
                        [&](const std::string& section, const std::string& name, auto& value)
                        {
                            if (QualityEntry(section, name))
+                           {
                                entries[{section, name}] = SettingsIni::Encode(value);
+                           }
                        });
-    const auto text = SettingsIni::JoinEntries(entries);
+    const auto text{SettingsIni::JoinEntries(entries)};
     SettingsStore::Node node;
     node.values[L"Overrides"] = {REG_BINARY, std::vector<BYTE>(text.begin(), text.end())};
     return SettingsStore::ReplaceSubtree(CustomQualityPath(key), node) == ERROR_SUCCESS;
@@ -120,57 +134,70 @@ inline bool StoreCustomQuality(const std::wstring& key, const PlaceboSettings& s
 inline void MoveOldCustomQuality()
 {
     static std::once_flag once;
-    std::call_once(once,
-                   []
-                   {
-                       const auto folder = SettingsStore::Folder();
-                       const auto directory = folder.empty() ? L"" : folder + L"\\CustomQuality";
-                       std::error_code error;
-                       if (directory.empty() || !std::filesystem::is_directory(directory, error))
-                           return;
-                       std::vector<std::filesystem::path> moved;
-                       for (const auto& entry : std::filesystem::directory_iterator(directory, error))
-                       {
-                           std::error_code itemError;
-                           if (!entry.is_regular_file(itemError) || _wcsicmp(entry.path().extension().c_str(), L".ini"))
-                               continue;
-                           try
-                           {
-                               std::ifstream file(entry.path(), std::ios::binary);
-                               // Entries this version no longer knows are skipped.
-                               auto entries = SettingsIni::ReadEntries(std::string(
-                                   (std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>()));
-                               PlaceboSettings saved;
-                               SettingsIni::Visit(saved,
-                                                  [&](const std::string& section, const std::string& name, auto& value)
-                                                  {
-                                                      const auto found = entries.find({section, name});
-                                                      if (found == entries.end())
-                                                          return;
-                                                      try
-                                                      {
-                                                          SettingsIni::Decode(found->second, value);
-                                                      }
-                                                      catch (const std::exception&)
-                                                      {
-                                                      }
-                                                  });
-                               const auto key = entry.path().stem().wstring();
-                               if (!SettingsStore::Exists(CustomQualityPath(key)) && !StoreCustomQuality(key, saved))
-                                   continue;
-                           }
-                           catch (const std::exception&)
-                           {
-                               continue; // a broken file stays where it is
-                           }
-                           moved.push_back(entry.path());
-                       }
-                       if (!SettingsStore::Flush())
-                           return;
-                       for (const auto& path : moved)
-                           std::filesystem::remove(path, error);
-                       std::filesystem::remove(directory, error); // only when empty
-                   });
+    std::call_once(
+        once,
+        []
+        {
+            const auto folder{SettingsStore::Folder()};
+            auto directory{folder.empty() ? L"" : folder + L"\\CustomQuality"};
+            std::error_code error;
+            if (directory.empty() || !std::filesystem::is_directory(directory, error))
+            {
+                return;
+            }
+            std::vector<std::filesystem::path> moved;
+            for (const auto& entry : std::filesystem::directory_iterator(directory, error))
+            {
+                std::error_code itemError;
+                if (!entry.is_regular_file(itemError) || ::_wcsicmp(entry.path().extension().c_str(), L".ini"))
+                {
+                    continue;
+                }
+                try
+                {
+                    std::ifstream file(entry.path(), std::ios::binary);
+                    // Entries this version no longer knows are skipped.
+                    const auto entries{SettingsIni::ReadEntries(
+                        std::string((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>()))};
+                    PlaceboSettings saved;
+                    SettingsIni::Visit(saved,
+                                       [&](const std::string& section, const std::string& name, auto& value)
+                                       {
+                                           auto found{entries.find({section, name})};
+                                           if (found == entries.end())
+                                           {
+                                               return;
+                                           }
+                                           try
+                                           {
+                                               SettingsIni::Decode(found->second, value);
+                                           }
+                                           catch (std::exception&)
+                                           {
+                                           }
+                                       });
+                    const auto key{entry.path().stem().wstring()};
+                    if (!SettingsStore::Exists(CustomQualityPath(key)) && !StoreCustomQuality(key, saved))
+                    {
+                        continue;
+                    }
+                }
+                catch (std::exception&)
+                {
+                    continue; // a broken file stays where it is
+                }
+                moved.push_back(entry.path());
+            }
+            if (!SettingsStore::Flush())
+            {
+                return;
+            }
+            for (const auto& path : moved)
+            {
+                std::filesystem::remove(path, error);
+            }
+            std::filesystem::remove(directory, error); // only when empty
+        });
 }
 
 inline bool SaveCustomQuality(const std::wstring& key, const PlaceboSettings& s)
@@ -180,38 +207,50 @@ inline bool SaveCustomQuality(const std::wstring& key, const PlaceboSettings& s)
 }
 
 // The default settings with the kept quality values; false when none are kept.
-inline bool LoadCustomQuality(const std::wstring& key, PlaceboSettings& out)
+[[nodiscard]] inline bool LoadCustomQuality(const std::wstring& key, PlaceboSettings& out)
 {
     MoveOldCustomQuality();
     if (key.empty())
+    {
         return false;
+    }
     SettingsStore::Key stored;
     if (SettingsStore::Open(CustomQualityPath(key), stored) != ERROR_SUCCESS)
+    {
         return false;
-    DWORD type = 0, size = 0;
-    if (stored.Query(L"Overrides", &type, nullptr, &size) != ERROR_SUCCESS || type != REG_BINARY)
+    }
+    DWORD type{0U}, size{0U};
+    if ((stored.Query(L"Overrides", &type, nullptr, &size) != ERROR_SUCCESS) || (type != REG_BINARY))
+    {
         return false;
+    }
     std::string text(size, '\0');
     if (stored.Query(L"Overrides", &type, text.data(), &size) != ERROR_SUCCESS)
+    {
         return false;
+    }
     text.resize(size);
-    const auto entries = SettingsIni::SplitEntries(text);
+    const auto entries{SettingsIni::SplitEntries(text)};
     PlaceboSettings result;
     try
     {
         SettingsIni::Visit(result,
                            [&](const std::string& section, const std::string& name, auto& value)
                            {
-                               if (const auto found = entries.find({section, name}); found != entries.end())
+                               if (const auto found{entries.find({section, name})}; found != entries.end())
+                               {
                                    SettingsIni::Decode(found->second, value);
+                               }
                            });
     }
-    catch (const std::exception&)
+    catch (std::exception&)
     {
         return false;
     }
     if (FAILED(ValidateSettings(result)))
+    {
         return false;
+    }
     out = result;
     return true;
 }
@@ -219,30 +258,34 @@ inline bool LoadCustomQuality(const std::wstring& key, PlaceboSettings& out)
 // PlaceboSettings::measuredQuality records where the values came from and
 // qualityStamp fingerprints every setting at that moment: any later change,
 // covered by a preset or not, reads as Custom.
-inline constexpr int PresetSource = 256;
+inline constexpr int PresetSource{256};
 
-inline uint32_t QualityStamp(const PlaceboSettings& s)
+[[nodiscard]] inline std::uint32_t QualityStamp(const PlaceboSettings& s)
 {
-    PlaceboSettings copy = s;
-    uint32_t hash = 2166136261u;
+    PlaceboSettings copy{s};
+    std::uint32_t hash{2166136261U};
     SettingsIni::Visit(copy,
                        [&](const std::string& section, const std::string& name, auto& value)
                        {
-                           if (name == "measuredQuality" || name == "qualityStamp")
+                           if ((name == "measuredQuality") || (name == "qualityStamp"))
+                           {
                                return;
-                           for (char c : section + "." + name + "=" + SettingsIni::Encode(value) + ";")
-                               hash = (hash ^ uint8_t(c)) * 16777619u;
+                           }
+                           for (const char c : section + "." + name + "=" + SettingsIni::Encode(value) + ";")
+                           {
+                               hash = (hash ^ static_cast<std::uint8_t>(c)) * 16777619U;
+                           }
                        });
-    return hash ? hash : 1;
+    return hash ? hash : 1U;
 }
 
-inline void MarkQuality(PlaceboSettings& s, int source)
+inline void MarkQuality(PlaceboSettings& s, const int source)
 {
     s.measuredQuality = source;
     s.qualityStamp = QualityStamp(s);
 }
 
-inline void ApplyQualityPreset(PlaceboSettings& s, int index)
+inline void ApplyQualityPreset(PlaceboSettings& s, const int index)
 {
     ApplyQualityPreset(s, QualityPresets[index]);
     MarkQuality(s, PresetSource + index);
@@ -250,42 +293,54 @@ inline void ApplyQualityPreset(PlaceboSettings& s, int index)
 
 // Whether the settings a preset covers equal it. Values of a disabled stage
 // do not count, and explicit library defaults count as unchanged.
-inline bool SameQuality(const PlaceboSettings& s, const QualityPreset& p)
+[[nodiscard]] inline bool SameQuality(const PlaceboSettings& s, const QualityPreset& p)
 {
-    const auto& deband = pl_deband_default_params;
-    auto unchanged = [](float value, float fallback) { return value == -1 || value == fallback; };
-    bool same = s.scaling.antiringing <= 0 && s.deband == p.deband && s.ditherMethod == p.ditherMethod &&
-                s.peakDetect == p.peakDetect && s.contrastRecovery == p.contrastRecovery;
-    for (int role = 0; role < 4; role++)
-        same = same && !strcmp(s.scaling.filters[role].filter,
-                               role == 0   ? p.upscaler
-                               : role == 1 ? p.downscaler
-                                           : "auto");
+    const auto& deband{pl_deband_default_params};
+    auto unchanged{[](const float value, const float fallback) { return (value == -1) || (value == fallback); }};
+    bool same{(s.scaling.antiringing <= 0.f) && (s.deband == p.deband) && (s.ditherMethod == p.ditherMethod) &&
+              (s.peakDetect == p.peakDetect) && (s.contrastRecovery == p.contrastRecovery)};
+    for (int role{0}; role < 4; ++role)
+    {
+        same = same && (!std::strcmp(s.scaling.filters[role].filter.data(),
+                                     role == 0   ? p.upscaler
+                                     : role == 1 ? p.downscaler
+                                                 : "auto"));
+    }
     if (s.deband)
-        same = same && unchanged(float(s.debandIterations), float(deband.iterations)) &&
+    {
+        same = same && unchanged(static_cast<float>(s.debandIterations), static_cast<float>(deband.iterations)) &&
                unchanged(s.debandThreshold, deband.threshold) && unchanged(s.debandRadius, deband.radius) &&
                unchanged(s.debandGrain, deband.grain);
+    }
     if (s.ditherMethod != 3)
+    {
         same = same && !s.ditherTemporal;
+    }
     if (s.peakDetect)
-        same = same && s.peakPercentile == p.peakPercentile;
+    {
+        same = same && (s.peakPercentile == p.peakPercentile);
+    }
     return same;
 }
 
 // Index of the preset the settings currently equal, or -1 once anything it
 // sets was changed by hand.
-inline int MatchQualityPreset(const PlaceboSettings& s)
+[[nodiscard]] inline int MatchQualityPreset(const PlaceboSettings& s)
 {
-    for (int index = 0; index < int(std::size(QualityPresets)); index++)
+    for (int index{0}; index < static_cast<int>(std::size(QualityPresets)); ++index)
+    {
         if (SameQuality(s, QualityPresets[index]))
+        {
             return index;
+        }
+    }
     return -1;
 }
 
 // The measurement starts from Fast and adds these upgrades in order while the
 // GPU keeps enough headroom. PlaceboSettings::measuredQuality stores
 // MeasuredFlag | the accepted upgrades for the display profile.
-enum MeasuredUpgrade : uint32_t
+enum MeasuredUpgrade : std::uint32_t
 {
     MeasureDither = 1,
     MeasurePeakDetection = 2,
@@ -297,12 +352,12 @@ enum MeasuredUpgrade : uint32_t
     MeasuredFlag = 128,
 };
 
-inline constexpr MeasuredUpgrade MeasuredUpgrades[] = {
+inline constexpr std::array<MeasuredUpgrade, 7U> MeasuredUpgrades{
     MeasureDither, MeasurePeakDetection, MeasureLanczos, MeasureEwa, MeasureEwaSharp, MeasureDeband, MeasureHdrDetail};
 
-inline QualityPreset MeasuredPreset(uint32_t upgrades)
+[[nodiscard]] inline QualityPreset MeasuredPreset(const std::uint32_t upgrades)
 {
-    QualityPreset p = QualityPresets[0];
+    QualityPreset p{QualityPresets[0]};
     if (upgrades & (MeasureLanczos | MeasureEwa | MeasureEwaSharp))
     {
         p.upscaler = upgrades & MeasureEwaSharp ? "ewa_lanczossharp"
@@ -311,9 +366,11 @@ inline QualityPreset MeasuredPreset(uint32_t upgrades)
         p.downscaler = "auto";
     }
     if (upgrades & MeasureDither)
+    {
         p.ditherMethod = 0;
-    p.peakDetect = (upgrades & MeasurePeakDetection) != 0;
-    p.deband = (upgrades & MeasureDeband) != 0;
+    }
+    p.peakDetect = (upgrades & MeasurePeakDetection) != 0U;
+    p.deband = (upgrades & MeasureDeband) != 0U;
     if (p.peakDetect && (upgrades & MeasureHdrDetail))
     {
         p.peakPercentile = 99.995f;
@@ -322,44 +379,50 @@ inline QualityPreset MeasuredPreset(uint32_t upgrades)
     return p;
 }
 
-inline void ApplyMeasuredQuality(PlaceboSettings& s, uint32_t upgrades)
+inline void ApplyMeasuredQuality(PlaceboSettings& s, const std::uint32_t upgrades)
 {
     ApplyQualityPreset(s, MeasuredPreset(upgrades));
-    MarkQuality(s, int(MeasuredFlag | (upgrades & (MeasuredFlag - 1))));
+    MarkQuality(s, static_cast<int>(MeasuredFlag | (upgrades & (MeasuredFlag - 1U))));
 }
 
 // What the quality selector shows: the chosen preset, Measured, or Custom
 // (preset < 0 and !measured) once anything changed since.
 struct QualityOrigin
 {
-    int preset = -1;
-    bool measured = false;
+    int preset{-1};
+    bool measured{false};
 };
 
-inline QualityOrigin CurrentQuality(const PlaceboSettings& s)
+[[nodiscard]] inline QualityOrigin CurrentQuality(const PlaceboSettings& s)
 {
     QualityOrigin origin;
-    const uint32_t stamp = QualityStamp(s);
-    if (s.measuredQuality && s.qualityStamp == stamp)
+    const std::uint32_t stamp{QualityStamp(s)};
+    if (s.measuredQuality && (s.qualityStamp == stamp))
     {
         if (s.measuredQuality >= PresetSource)
+        {
             origin.preset = s.measuredQuality - PresetSource;
+        }
         else
+        {
             origin.measured = true;
+        }
     }
     else if (!s.measuredQuality)
     {
         // Nothing chosen yet: untouched defaults are the Default preset.
         PlaceboSettings defaults;
-        wcscpy_s(defaults.displayProfile, s.displayProfile);
+        defaults.displayProfile = s.displayProfile;
         if (QualityStamp(defaults) == stamp)
+        {
             origin.preset = 1;
+        }
     }
     return origin;
 }
 
 // The preset a set of upgrades equals, or -1.
-inline int MeasuredPresetMatch(uint32_t upgrades)
+[[nodiscard]] inline int MeasuredPresetMatch(const std::uint32_t upgrades)
 {
     PlaceboSettings applied;
     ApplyQualityPreset(applied, MeasuredPreset(upgrades));

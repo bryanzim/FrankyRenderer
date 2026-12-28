@@ -1,31 +1,40 @@
 #pragma once
 // Runtime support for the decoded-base DV supplement. No renderer or test exports.
-#include <windows.h>
+
+#ifdef _WIN32
+#include <Windows.h>
 #include <d3d11.h>
 #include <d3dcompiler.h>
 #include <wrl/client.h>
-#include <cstdio>
-#include <cstdlib>
-#include <deque>
-#include <vector>
-#include <memory>
-#include <string>
-#include <algorithm>
-#include <stdexcept>
+#endif
+
 extern "C"
 {
-#include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
 #include <libavutil/dovi_meta.h>
 #include <libavutil/error.h>
 #include <libavutil/hwcontext.h>
 #include <libavutil/hwcontext_d3d11va.h>
 }
-#include <libplacebo/d3d11.h>
 #include <libplacebo/colorspace.h>
+#include <libplacebo/d3d11.h>
+
 #include "dovi-map.inc"
 
-static void check(bool good, const char* message)
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+static void check(const bool good, const char* const message)
 {
     if (!good)
     {
@@ -33,7 +42,7 @@ static void check(bool good, const char* message)
     }
 }
 
-static void avcheck(int code, const char* message)
+static void avcheck(const int code, const char* const message)
 {
     if (code < 0)
     {
@@ -43,22 +52,24 @@ static void avcheck(int code, const char* message)
 
 struct Layer
 {
-    AVCodecContext* decoder = nullptr;
-    AVStream* stream = nullptr;
+    AVCodecContext* decoder{nullptr};
+    AVStream* stream{nullptr};
     std::deque<AVFrame*> frames;
-    bool hardware = false;
+    bool hardware{false};
 
-    static AVPixelFormat selectFormat(AVCodecContext* ctx, const AVPixelFormat* formats)
+    [[nodiscard]] static AVPixelFormat selectFormat(AVCodecContext* const ctx, const AVPixelFormat* const formats)
     {
-        for (auto f = formats; *f != AV_PIX_FMT_NONE; ++f)
+        for (auto f{formats}; *f != AV_PIX_FMT_NONE; ++f)
         {
             if (*f != AV_PIX_FMT_D3D11)
+            {
                 continue;
-            AVBufferRef* pool = nullptr;
-            int status = avcodec_get_hw_frames_parameters(ctx, ctx->hw_device_ctx, *f, &pool);
+            }
+            AVBufferRef* pool{nullptr};
+            const int status{avcodec_get_hw_frames_parameters(ctx, ctx->hw_device_ctx, *f, &pool)};
             avcheck(status, "D3D11 frame pool parameters");
-            auto frames = reinterpret_cast<AVHWFramesContext*>(pool->data);
-            auto d3d = reinterpret_cast<AVD3D11VAFramesContext*>(frames->hwctx);
+            const auto frames{reinterpret_cast<AVHWFramesContext*>(pool->data)};
+            const auto d3d{reinterpret_cast<AVD3D11VAFramesContext*>(frames->hwctx)};
             d3d->BindFlags |= D3D11_BIND_SHADER_RESOURCE;
             frames->initial_pool_size += 8;
             avcheck(av_hwframe_ctx_init(pool), "D3D11 shader-readable frame pool");
@@ -71,14 +82,16 @@ struct Layer
     ~Layer()
     {
         for (auto f : frames)
+        {
             av_frame_free(&f);
+        }
         avcodec_free_context(&decoder);
     }
 
-    void init(AVStream* s, ID3D11Device* device = nullptr)
+    void init(AVStream* const s, ID3D11Device* const device = nullptr)
     {
         stream = s;
-        auto codec = avcodec_find_decoder(s->codecpar->codec_id);
+        const auto codec{avcodec_find_decoder(s->codecpar->codec_id)};
         check(codec != nullptr, "HEVC decoder available");
         decoder = avcodec_alloc_context3(codec);
         avcheck(avcodec_parameters_to_context(decoder, s->codecpar), "decoder parameters");
@@ -89,8 +102,8 @@ struct Layer
             hardware = true;
             decoder->hw_device_ctx = av_hwdevice_ctx_alloc(AV_HWDEVICE_TYPE_D3D11VA);
             check(decoder->hw_device_ctx != nullptr, "D3D11 decoder context allocation");
-            auto ctx = reinterpret_cast<AVHWDeviceContext*>(decoder->hw_device_ctx->data);
-            auto d3d = reinterpret_cast<AVD3D11VADeviceContext*>(ctx->hwctx);
+            const auto ctx{reinterpret_cast<AVHWDeviceContext*>(decoder->hw_device_ctx->data)};
+            const auto d3d{reinterpret_cast<AVD3D11VADeviceContext*>(ctx->hwctx)};
             device->AddRef();
             d3d->device = device;
             avcheck(av_hwdevice_ctx_init(decoder->hw_device_ctx), "D3D11 decoder device");
@@ -103,9 +116,9 @@ struct Layer
     {
         while (true)
         {
-            AVFrame* f = av_frame_alloc();
-            int status = avcodec_receive_frame(decoder, f);
-            if (status == AVERROR(EAGAIN) || status == AVERROR_EOF)
+            AVFrame* f{av_frame_alloc()};
+            const int status{avcodec_receive_frame(decoder, f)};
+            if ((status == AVERROR(EAGAIN)) || (status == AVERROR_EOF))
             {
                 av_frame_free(&f);
                 return;
@@ -120,9 +133,9 @@ struct Layer
         }
     }
 
-    void push(const AVPacket* packet)
+    void push(const AVPacket* const packet)
     {
-        int status = avcodec_send_packet(decoder, packet);
+        int status{avcodec_send_packet(decoder, packet)};
         if (status == AVERROR(EAGAIN))
         {
             drain();
@@ -133,16 +146,17 @@ struct Layer
     }
 };
 
-static void
-UploadDvPlanes(AVFrame* f, ID3D11ComputeShader* splitShader, Microsoft::WRL::ComPtr<ID3D11Texture2D>* nativeOut)
+static void UploadDvPlanes(AVFrame* const f,
+                           ID3D11ComputeShader* const splitShader,
+                           Microsoft::WRL::ComPtr<ID3D11Texture2D>* const nativeOut)
 {
-    check(f->format == AV_PIX_FMT_D3D11 && nativeOut, "native HEVC surface and plane output required");
+    check((f->format == AV_PIX_FMT_D3D11) && nativeOut, "native HEVC surface and plane output required");
     using Microsoft::WRL::ComPtr;
-    auto texture = reinterpret_cast<ID3D11Texture2D*>(f->data[0]);
-    D3D11_TEXTURE2D_DESC description = {};
+    auto texture{reinterpret_cast<ID3D11Texture2D*>(f->data[0])};
+    D3D11_TEXTURE2D_DESC description{};
     texture->GetDesc(&description);
     check(description.Format == DXGI_FORMAT_P010, "hardware 10-bit P010 surface");
-    UINT slice = static_cast<UINT>(reinterpret_cast<intptr_t>(f->data[1]));
+    UINT slice{static_cast<UINT>(reinterpret_cast<std::intptr_t>(f->data[1U]))};
     ComPtr<ID3D11Device> device;
     texture->GetDevice(&device);
     ComPtr<ID3D11DeviceContext> context;
@@ -150,21 +164,21 @@ UploadDvPlanes(AVFrame* f, ID3D11ComputeShader* splitShader, Microsoft::WRL::Com
     ComPtr<ID3D11Texture2D> readable;
     if (!(description.BindFlags & D3D11_BIND_SHADER_RESOURCE))
     {
-        auto copy = description;
+        auto copy{description};
         copy.ArraySize = 1;
         copy.BindFlags = D3D11_BIND_SHADER_RESOURCE;
         copy.MiscFlags = copy.CPUAccessFlags = 0;
         copy.Usage = D3D11_USAGE_DEFAULT;
         check(SUCCEEDED(device->CreateTexture2D(&copy, nullptr, &readable)), "shader-readable decoder copy");
-        context->CopySubresourceRegion(readable.Get(), 0, 0, 0, 0, texture, slice, nullptr);
+        context->CopySubresourceRegion(readable.Get(), 0U, 0U, 0U, 0U, texture, slice, nullptr);
         texture = readable.Get();
-        slice = 0;
+        slice = 0U;
     }
-    ComPtr<ID3D11ShaderResourceView> views[2];
-    ID3D11ShaderResourceView* inputs[2] = {};
-    for (int p = 0; p < 2; ++p)
+    std::array<ComPtr<ID3D11ShaderResourceView>, 2U> views{};
+    std::array<ID3D11ShaderResourceView*, 2U> inputs{};
+    for (int p{0}; p < 2; ++p)
     {
-        D3D11_SHADER_RESOURCE_VIEW_DESC desc = {};
+        D3D11_SHADER_RESOURCE_VIEW_DESC desc{};
         desc.Format = p ? DXGI_FORMAT_R16G16_UNORM : DXGI_FORMAT_R16_UNORM;
         desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
         desc.Texture2DArray.MipLevels = 1;
@@ -173,11 +187,11 @@ UploadDvPlanes(AVFrame* f, ID3D11ComputeShader* splitShader, Microsoft::WRL::Com
         check(SUCCEEDED(device->CreateShaderResourceView(texture, &desc, &views[p])), "GPU plane input view");
         inputs[p] = views[p].Get();
     }
-    ComPtr<ID3D11UnorderedAccessView> outputs[3];
-    ID3D11UnorderedAccessView* writes[3] = {};
-    for (int p = 0; p < 3; ++p)
+    std::array<ComPtr<ID3D11UnorderedAccessView>, 3U> outputs{};
+    std::array<ID3D11UnorderedAccessView*, 3U> writes{};
+    for (int p{0}; p < 3; ++p)
     {
-        D3D11_TEXTURE2D_DESC desc = {};
+        D3D11_TEXTURE2D_DESC desc{};
         desc.Width = p ? (f->width + 1) / 2 : f->width;
         desc.Height = p ? (f->height + 1) / 2 : f->height;
         desc.MipLevels = desc.ArraySize = 1;
@@ -191,8 +205,8 @@ UploadDvPlanes(AVFrame* f, ID3D11ComputeShader* splitShader, Microsoft::WRL::Com
         nativeOut[p] = plane;
     }
     context->CSSetShader(splitShader, nullptr, 0);
-    context->CSSetShaderResources(0, 2, inputs);
-    context->CSSetUnorderedAccessViews(0, 3, writes, nullptr);
+    context->CSSetShaderResources(0, 2, inputs.data());
+    context->CSSetUnorderedAccessViews(0, 3, writes.data(), nullptr);
     context->Dispatch((f->width + 15) / 16, (f->height + 15) / 16, 1);
     ComPtr<ID3D11CommandList> commands;
     check(SUCCEEDED(context->FinishCommandList(FALSE, &commands)), "finish plane conversion commands");
@@ -203,19 +217,19 @@ UploadDvPlanes(AVFrame* f, ID3D11ComputeShader* splitShader, Microsoft::WRL::Com
 
 struct DvGpu
 {
-    pl_d3d11 d3d = nullptr;
+    pl_d3d11 d3d{nullptr};
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> splitShader;
 
-    explicit DvGpu(ID3D11Device* externalDevice)
+    explicit DvGpu(ID3D11Device* const externalDevice)
     {
         try
         {
-            auto deviceParams = pl_d3d11_default_params;
+            auto deviceParams{pl_d3d11_default_params};
             deviceParams.device = externalDevice;
             deviceParams.flags |= D3D11_CREATE_DEVICE_VIDEO_SUPPORT;
             d3d = pl_d3d11_create(nullptr, &deviceParams);
             check(d3d != nullptr, "D3D11 GPU");
-            const char* shader = R"(
+            const char* const shader{R"(
 Texture2DArray<float> yInput : register(t0);
 Texture2DArray<float2> uvInput : register(t1);
 RWTexture2D<float> yOutput : register(u0);
@@ -230,12 +244,14 @@ RWTexture2D<float> vOutput : register(u2);
         float2 uv=floor(uvInput.Load(int4(id.xy,0,0))*65535.0+0.5)/64.0/65535.0;
         uOutput[id.xy]=uv.x;vOutput[id.xy]=uv.y;
     }
-})";
+})"};
             Microsoft::WRL::ComPtr<ID3DBlob> code, error;
-            auto compiled =
-                D3DCompile(shader, strlen(shader), nullptr, nullptr, nullptr, "main", "cs_5_0", 0, 0, &code, &error);
+            const auto compiled{::D3DCompile(
+                shader, std::strlen(shader), nullptr, nullptr, nullptr, "main", "cs_5_0", 0, 0, &code, &error)};
             if (FAILED(compiled) && error)
-                fprintf(stderr, "%s", static_cast<char*>(error->GetBufferPointer()));
+            {
+                std::fprintf(stderr, "%s", static_cast<char*>(error->GetBufferPointer()));
+            }
             check(SUCCEEDED(compiled), "compile canonical GPU plane conversion");
             check(SUCCEEDED(d3d->device->CreateComputeShader(
                       code->GetBufferPointer(), code->GetBufferSize(), nullptr, &splitShader)),
@@ -254,5 +270,5 @@ RWTexture2D<float> vOutput : register(u2);
     }
 
     DvGpu(const DvGpu&) = delete;
-    DvGpu& operator=(const DvGpu&) = delete;
+    DvGpu& operator=(DvGpu&) = delete;
 };

@@ -1,18 +1,26 @@
 #include "Renderer/WindowsHdrSwitch.h"
+
 #include <cstdio>
 #include <cstdlib>
 
 using namespace WindowsHdr;
 
-static void Check(bool ok, const char* message)
+static void Check(const bool ok, const char* const message)
 {
     if (ok)
+    {
         return;
-    printf("FAIL %s\n", message);
-    exit(1);
+    }
+    std::printf("FAIL %s\n", message);
+    std::exit(1);
 }
 
-static Action Case(int toggle, bool hdr, bool fullscreen, bool enabled, bool atStart, bool rtx = false)
+[[nodiscard]] static Action Case(const int toggle,
+                                 const bool hdr,
+                                 const bool fullscreen,
+                                 const bool enabled,
+                                 const bool atStart,
+                                 const bool rtx = false)
 {
     return Decide({toggle, hdr, rtx, fullscreen, enabled, atStart});
 }
@@ -39,42 +47,47 @@ int main()
     Check(Case(OnOff, false, false, false, true) == Action::Keep, "turn on/off keeps SDR video in SDR");
     Check(Case(OnOff, false, true, true, true, true) == Action::Keep, "RTX Video HDR keeps Windows HDR on");
     Check(Case(On, false, true, true, false, true) == Action::Keep, "RTX Video HDR keeps the HDR we turned on");
-    puts("PASS Windows HDR decisions");
+    std::puts("PASS Windows HDR decisions");
 
     Display display;
     display.supported = true;
-    int sets = 0;
-    bool lastSet = false;
+    int sets{0};
+    bool lastSet{false};
     {
-        Switcher switcher([&](const wchar_t*) { return std::optional<Display>(display); },
-                          [&](const wchar_t*, const Display&, bool enable)
+        Switcher switcher([&]([[maybe_unused]] const wchar_t* const device) { return std::optional<Display>(display); },
+                          [&]([[maybe_unused]] const wchar_t* const device,
+                              [[maybe_unused]] const Display& current,
+                              const bool enable)
                           {
                               ++sets;
                               lastSet = enable;
                               display.enabled = enable;
                               return true;
                           });
-        auto r = switcher.Update(L"D", OnOff, false, true, false, true);
+        auto r{switcher.Update(L"D", OnOff, false, true, false, true)};
         Check(r.known && !r.switched && !sets, "nothing happens before the first picture");
         r = switcher.Update(L"D", OnOff, true, true, false, true);
-        Check(r.switched && r.enabled && sets == 1 && lastSet && switcher.Active(), "HDR video turns HDR on");
+        Check(r.switched && r.enabled && (sets == 1) && lastSet && switcher.Active(), "HDR video turns HDR on");
         r = switcher.Update(L"D", OnOff, true, true, false, true);
-        Check(!r.switched && r.enabled && sets == 1, "no second switch");
+        Check(!r.switched && r.enabled && (sets == 1), "no second switch");
         switcher.Restore();
-        Check(sets == 2 && !lastSet && !display.enabled && !switcher.Active(), "restore goes back to off");
+        Check((sets == 2) && !lastSet && !display.enabled && !switcher.Active(), "restore goes back to off");
 
         display.enabled = true;
         sets = 0;
         r = switcher.Update(L"D", OnOff, true, false, false, true);
-        Check(r.switched && !r.enabled && sets == 1 && !lastSet, "SDR video turns the user's HDR off");
+        Check(r.switched && !r.enabled && (sets == 1) && !lastSet, "SDR video turns the user's HDR off");
     }
-    Check(display.enabled && sets == 2 && lastSet, "destructor gives the user's HDR back");
+    Check(display.enabled && (sets == 2) && lastSet, "destructor gives the user's HDR back");
 
     Display unsupported;
     sets = 0;
     {
-        Switcher switcher([&](const wchar_t*) { return std::optional<Display>(unsupported); },
-                          [&](const wchar_t*, const Display&, bool)
+        Switcher switcher([&]([[maybe_unused]] const wchar_t* const device)
+                          { return std::optional<Display>(unsupported); },
+                          [&]([[maybe_unused]] const wchar_t* const device,
+                              [[maybe_unused]] const Display& current,
+                              [[maybe_unused]] const bool enable)
                           {
                               ++sets;
                               return true;
@@ -85,11 +98,13 @@ int main()
     display = {};
     display.supported = true;
     {
-        Switcher switcher([&](const wchar_t*) { return std::optional<Display>(display); },
-                          [&](const wchar_t*, const Display&, bool) { return false; });
-        const auto r = switcher.Update(L"D", On, true, true, false, true);
+        Switcher switcher([&]([[maybe_unused]] const wchar_t* const device) { return std::optional<Display>(display); },
+                          [&]([[maybe_unused]] const wchar_t* const device,
+                              [[maybe_unused]] const Display& current,
+                              [[maybe_unused]] const bool enable) { return false; });
+        const auto r{switcher.Update(L"D", On, true, true, false, true)};
         Check(r.known && !r.switched && !r.enabled && !switcher.Active(), "a refused switch changes nothing");
     }
-    puts("PASS Windows HDR switcher: start state, restore, unsupported display, refused switch");
+    std::puts("PASS Windows HDR switcher: start state, restore, unsupported display, refused switch");
     return 0;
 }

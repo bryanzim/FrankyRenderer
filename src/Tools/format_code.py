@@ -14,7 +14,14 @@ def main():
     parser.add_argument("--check", action="store_true", help="Check formatting without changing files")
     parser.add_argument("--clang-format", default="clang-format", help="Path to clang-format 23.1.5")
     args = parser.parse_args()
-    formatter = shutil.which(args.clang_format)
+    formatter = None
+    if args.clang_format != "clang-format":
+        formatter = shutil.which(args.clang_format) or (
+            args.clang_format if Path(args.clang_format).is_file() else None
+        )
+    else:
+        llvm = Path(r"C:\LLVM\bin\clang-format.exe")
+        formatter = str(llvm) if llvm.is_file() else shutil.which("clang-format")
     if formatter is None:
         parser.error("clang-format is missing. Install requirements-dev.txt first.")
 
@@ -26,7 +33,10 @@ def main():
     files = [
         name
         for name in tracked
-        if name.startswith(("src/Renderer/", "src/Settings/", "src/UI/", "src/DolbyVision/", "src/Tests/"))
+        if (
+            name.startswith(("src/Renderer/", "src/Settings/", "src/UI/", "src/DolbyVision/", "src/Tests/"))
+            or name == "src/Tools/menu_texts.cpp"
+        )
         and Path(name).suffix in (".cpp", ".h")
         and (ROOT / name).is_file()
     ]

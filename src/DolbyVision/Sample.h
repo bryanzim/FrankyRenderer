@@ -1,32 +1,52 @@
 #pragma once
 
 // Retains the decoded sample and matched layer textures until presentation completes.
+
+#include "Transport.h"
+
+#ifdef _WIN32
+#include <Windows.h>
+#include <wrl/client.h>
+#endif
+
+#include <array>
+#include <atomic>
+#include <memory>
+
 struct DvPicture
 {
-    DvFrameInfo info = {};
-    ComPtr<ID3D11Texture2D> planes[2][3];
+    DvFrameInfo info{};
+    std::array<std::array<Microsoft::WRL::ComPtr<ID3D11Texture2D>, 3U>, 2U> planes{};
 };
 
 class DvSample final : public IMediaSample, public IDvLayerSample
 {
-    std::atomic<ULONG> refs{1};
-    ComPtr<IMediaSample> original;
+    std::atomic<ULONG> refs{1U};
+    Microsoft::WRL::ComPtr<IMediaSample> original;
     std::shared_ptr<DvPicture> picture;
 
   public:
-    DvSample(IMediaSample* sample, std::shared_ptr<DvPicture> p) : original(sample), picture(std::move(p)) {}
+    DvSample(IMediaSample* const sample, std::shared_ptr<DvPicture> p) : original{sample}, picture{std::move(p)} {}
 
     STDMETHODIMP QueryInterface(REFIID id, void** out) override
     {
         if (!out)
+        {
             return E_POINTER;
+        }
         *out = nullptr;
-        if (id == IID_IUnknown || id == IID_IMediaSample)
+        if ((id == IID_IUnknown) || (id == IID_IMediaSample))
+        {
             *out = static_cast<IMediaSample*>(this);
+        }
         else if (id == __uuidof(IDvLayerSample))
+        {
             *out = static_cast<IDvLayerSample*>(this);
+        }
         else
+        {
             return E_NOINTERFACE;
+        }
         AddRef();
         return S_OK;
     }
@@ -38,29 +58,39 @@ class DvSample final : public IMediaSample, public IDvLayerSample
 
     STDMETHODIMP_(ULONG) Release() override
     {
-        auto n = --refs;
+        auto n{--refs};
         if (!n)
+        {
             delete this;
+        }
         return n;
     }
 
-    HRESULT STDMETHODCALLTYPE GetInfo(UINT v, UINT bytes, DvFrameInfo* info) override
+    HRESULT STDMETHODCALLTYPE GetInfo(const UINT v, const UINT bytes, DvFrameInfo* info) override
     {
         if (!info)
+        {
             return E_POINTER;
-        if (v != DvTransportVersion || bytes != sizeof(DvFrameInfo))
+        }
+        if ((v != DvTransportVersion) || (bytes != sizeof(DvFrameInfo)))
+        {
             return E_INVALIDARG;
+        }
         *info = picture->info;
         return S_OK;
     }
 
-    HRESULT STDMETHODCALLTYPE GetPlane(UINT l, UINT p, ID3D11Texture2D** texture) override
+    HRESULT STDMETHODCALLTYPE GetPlane(const UINT l, const UINT p, ID3D11Texture2D** texture) override
     {
         if (!texture)
+        {
             return E_POINTER;
+        }
         *texture = nullptr;
-        if (l >= 2 || p >= 3)
+        if ((l >= 2U) || (p >= 3U))
+        {
             return E_INVALIDARG;
+        }
         return picture->planes[l][p].CopyTo(texture);
     }
 
@@ -74,12 +104,12 @@ class DvSample final : public IMediaSample, public IDvLayerSample
         return original->GetSize();
     }
 
-    STDMETHODIMP GetTime(REFERENCE_TIME* a, REFERENCE_TIME* b) override
+    STDMETHODIMP GetTime(REFERENCE_TIME* const a, REFERENCE_TIME* const b) override
     {
         return original->GetTime(a, b);
     }
 
-    STDMETHODIMP SetTime(REFERENCE_TIME* a, REFERENCE_TIME* b) override
+    STDMETHODIMP SetTime(REFERENCE_TIME* const a, REFERENCE_TIME* const b) override
     {
         return original->SetTime(a, b);
     }
@@ -89,7 +119,7 @@ class DvSample final : public IMediaSample, public IDvLayerSample
         return original->IsSyncPoint();
     }
 
-    STDMETHODIMP SetSyncPoint(BOOL b) override
+    STDMETHODIMP SetSyncPoint(const BOOL b) override
     {
         return original->SetSyncPoint(b);
     }
@@ -99,7 +129,7 @@ class DvSample final : public IMediaSample, public IDvLayerSample
         return original->IsPreroll();
     }
 
-    STDMETHODIMP SetPreroll(BOOL b) override
+    STDMETHODIMP SetPreroll(const BOOL b) override
     {
         return original->SetPreroll(b);
     }
@@ -109,7 +139,7 @@ class DvSample final : public IMediaSample, public IDvLayerSample
         return original->GetActualDataLength();
     }
 
-    STDMETHODIMP SetActualDataLength(long n) override
+    STDMETHODIMP SetActualDataLength(const long n) override
     {
         return original->SetActualDataLength(n);
     }
@@ -119,7 +149,7 @@ class DvSample final : public IMediaSample, public IDvLayerSample
         return original->GetMediaType(t);
     }
 
-    STDMETHODIMP SetMediaType(AM_MEDIA_TYPE* t) override
+    STDMETHODIMP SetMediaType(AM_MEDIA_TYPE* const t) override
     {
         return original->SetMediaType(t);
     }
@@ -129,17 +159,17 @@ class DvSample final : public IMediaSample, public IDvLayerSample
         return original->IsDiscontinuity();
     }
 
-    STDMETHODIMP SetDiscontinuity(BOOL b) override
+    STDMETHODIMP SetDiscontinuity(const BOOL b) override
     {
         return original->SetDiscontinuity(b);
     }
 
-    STDMETHODIMP GetMediaTime(LONGLONG* a, LONGLONG* b) override
+    STDMETHODIMP GetMediaTime(LONGLONG* const a, LONGLONG* const b) override
     {
         return original->GetMediaTime(a, b);
     }
 
-    STDMETHODIMP SetMediaTime(LONGLONG* a, LONGLONG* b) override
+    STDMETHODIMP SetMediaTime(LONGLONG* const a, LONGLONG* const b) override
     {
         return original->SetMediaTime(a, b);
     }

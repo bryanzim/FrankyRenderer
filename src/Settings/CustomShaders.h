@@ -1,10 +1,21 @@
 #pragma once
+
+// mpv-format shaders from the shaders\Custom folder beside the renderer. Each
+// file keeps its slot after the built-in shaders, so settings, profiles and
+// the chain order stay with the file when others are added or removed.
+
 #include "Settings/DisplayProfiles.h"
 #include "Settings/ShaderCatalog.h"
-#include <windows.h>
+
+#ifdef _WIN32
+#include <Windows.h>
+#endif
+
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <cwctype>
 #include <filesystem>
@@ -17,20 +28,18 @@
 #include <string>
 #include <vector>
 
-// mpv-format shaders from the shaders\Custom folder beside the renderer. Each
-// file keeps its slot after the built-in shaders, so settings, profiles and
-// the chain order stay with the file when others are added or removed.
 namespace CustomShaders
 {
 struct Slot
 {
-    std::string file, parameterNames[ShaderParameterLimit];
+    std::string file;
+    std::array<std::string, ShaderParameterLimit> parameterNames{};
     std::wstring label;
     std::vector<std::wstring> parts;
-    std::vector<std::wstring> choices[ShaderParameterLimit];
-    ShaderParameterInfo parameters[ShaderParameterLimit] = {};
-    int count = 0;
-    bool usable = false;
+    std::array<std::vector<std::wstring>, ShaderParameterLimit> choices{};
+    std::array<ShaderParameterInfo, ShaderParameterLimit> parameters{};
+    int count{0};
+    bool usable{false};
 };
 
 struct Table
@@ -40,67 +49,87 @@ struct Table
     std::string signature;
 };
 
-inline std::string Utf8(const std::wstring& text)
+[[nodiscard]] inline std::string Utf8(const std::wstring& text)
 {
-    const int count = WideCharToMultiByte(CP_UTF8, 0, text.data(), int(text.size()), nullptr, 0, nullptr, nullptr);
-    std::string out(size_t(count), '\0');
+    const int count{
+        ::WideCharToMultiByte(CP_UTF8, 0U, text.data(), static_cast<int>(text.size()), nullptr, 0U, nullptr, nullptr)};
+    std::string out(static_cast<std::size_t>(count), '\0');
     if (count)
-        WideCharToMultiByte(CP_UTF8, 0, text.data(), int(text.size()), out.data(), count, nullptr, nullptr);
+    {
+        ::WideCharToMultiByte(
+            CP_UTF8, 0U, text.data(), static_cast<int>(text.size()), out.data(), count, nullptr, nullptr);
+    }
     return out;
 }
 
-inline std::wstring Wide(const std::string& text)
+[[nodiscard]] inline std::wstring Wide(const std::string& text)
 {
-    const int count = MultiByteToWideChar(CP_UTF8, 0, text.data(), int(text.size()), nullptr, 0);
-    std::wstring out(size_t(count), L'\0');
+    const int count{::MultiByteToWideChar(CP_UTF8, 0U, text.data(), static_cast<int>(text.size()), nullptr, 0U)};
+    std::wstring out(static_cast<std::size_t>(count), L'\0');
     if (count)
-        MultiByteToWideChar(CP_UTF8, 0, text.data(), int(text.size()), out.data(), count);
+    {
+        ::MultiByteToWideChar(CP_UTF8, 0U, text.data(), static_cast<int>(text.size()), out.data(), count);
+    }
     return out;
 }
 
-inline std::filesystem::path Folder()
+[[nodiscard]] inline std::filesystem::path Folder()
 {
-    HMODULE module = nullptr;
-    wchar_t path[32768];
-    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                            reinterpret_cast<LPCWSTR>(&Folder),
-                            &module))
+    HMODULE module{nullptr};
+    std::array<wchar_t, 32768U> path{};
+    if (!::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                              reinterpret_cast<LPCWSTR>(&Folder),
+                              &module))
+    {
         return {};
-    const DWORD count = GetModuleFileNameW(module, path, 32768);
-    if (!count || count >= 32768)
+    }
+    const DWORD count{::GetModuleFileNameW(module, path.data(), static_cast<DWORD>(path.size()))};
+    if (!count || (count >= path.size()))
+    {
         return {};
-    return std::filesystem::path(path).parent_path() / L"shaders" / L"Custom";
+    }
+    return std::filesystem::path(path.data()).parent_path() / L"shaders" / L"Custom";
 }
 
-inline std::string Trim(std::string text)
+[[nodiscard]] inline std::string Trim(const std::string text)
 {
-    const auto first = text.find_first_not_of(" \t\r");
+    const auto first{text.find_first_not_of(" \t\r")};
     if (first == std::string::npos)
+    {
         return {};
+    }
     return text.substr(first, text.find_last_not_of(" \t\r") - first + 1);
 }
 
-inline bool Number(const std::string& text, float& value)
+[[nodiscard]] inline bool Number(const std::string& text, float& value)
 {
-    const auto end = text.data() + text.size();
-    const char* start = text.data();
-    if (start != end && *start == '+')
+    const auto end{text.data() + text.size()};
+    const char* start{text.data()};
+    if ((start != end) && (*start == '+'))
+    {
         ++start;
-    float parsed = 0;
-    const auto result = std::from_chars(start, end, parsed);
+    }
+    float parsed{0};
+    const auto result{std::from_chars(start, end, parsed)};
     if (result.ec != std::errc{})
+    {
         return false;
+    }
     value = parsed;
     return true;
 }
 
-inline bool Directive(const std::string& line, const char* name, std::string* rest = nullptr)
+[[nodiscard]] inline bool Directive(const std::string& line, const char* const name, std::string* rest = nullptr)
 {
-    const size_t length = strlen(name);
-    if (line.compare(0, length, name) || (line.size() > length && line[length] != ' ' && line[length] != '\t'))
+    const std::size_t length{std::strlen(name)};
+    if (line.compare(0U, length, name) || ((line.size() > length) && (line[length] != ' ') && (line[length] != '\t')))
+    {
         return false;
+    }
     if (rest)
+    {
         *rest = Trim(line.substr(length));
+    }
     return true;
 }
 
@@ -111,59 +140,83 @@ inline void ReadHeaders(const std::string& text, Slot& slot)
     std::vector<std::string> lines;
     std::istringstream input(text);
     for (std::string line; std::getline(input, line);)
+    {
         lines.push_back(Trim(line));
-    for (size_t i = 0; i < lines.size(); ++i)
+    }
+    for (std::size_t i{0U}; i < lines.size(); ++i)
     {
         slot.usable |= Directive(lines[i], "//!HOOK");
         std::string name;
-        if (!Directive(lines[i], "//!PARAM", &name) || name.empty() || slot.count == ShaderParameterLimit)
+        if (!Directive(lines[i], "//!PARAM", &name) || name.empty() || (slot.count == ShaderParameterLimit))
+        {
             continue;
-        bool integer = false, unsignedValue = false, isEnum = false, haveMinimum = false, haveMaximum = false;
-        float minimum = 0, maximum = 0, initial = 0;
-        size_t at = i + 1;
-        for (; at < lines.size() && lines[at].rfind("//!", 0) == 0 && !Directive(lines[at], "//!PARAM") &&
+        }
+        bool integer{false}, unsignedValue{false}, isEnum{false}, haveMinimum{false}, haveMaximum{false};
+        float minimum{0}, maximum{0}, initial{0};
+        std::size_t at{i + 1U};
+        for (; (at < lines.size()) && (lines[at].rfind("//!", 0U) == 0U) && !Directive(lines[at], "//!PARAM") &&
                !Directive(lines[at], "//!HOOK");
              ++at)
         {
             std::string value;
             if (Directive(lines[at], "//!MINIMUM", &value))
+            {
                 haveMinimum = Number(value, minimum);
+            }
             else if (Directive(lines[at], "//!MAXIMUM", &value))
+            {
                 haveMaximum = Number(value, maximum);
+            }
             else if (Directive(lines[at], "//!TYPE", &value))
             {
                 isEnum = value.find("ENUM") != std::string::npos;
                 unsignedValue = value.find("uint") != std::string::npos;
-                integer = isEnum || unsignedValue || value.find("int") != std::string::npos ||
-                          value.find("DEFINE") != std::string::npos;
+                integer = isEnum || unsignedValue || (value.find("int") != std::string::npos) ||
+                          (value.find("DEFINE") != std::string::npos);
             }
         }
-        const int index = slot.count;
+        const int index{slot.count};
         if (isEnum)
         {
-            for (; at < lines.size() && !lines[at].empty() && lines[at].rfind("//!", 0) != 0; ++at)
+            for (; (at < lines.size()) && !lines[at].empty() && (lines[at].rfind("//!", 0U) != 0U); ++at)
+            {
                 slot.choices[index].push_back(Wide(lines[at]));
+            }
             if (slot.choices[index].empty())
+            {
                 continue;
+            }
             minimum = 0;
-            maximum = float(slot.choices[index].size() - 1);
+            maximum = static_cast<float>(slot.choices[index].size() - 1U);
             initial = 0;
         }
         else
         {
-            while (at < lines.size() && lines[at].empty())
+            while ((at < lines.size()) && lines[at].empty())
+            {
                 ++at;
-            if (at >= lines.size() || lines[at].rfind("//!", 0) == 0 || !Number(lines[at], initial))
+            }
+            if ((at >= lines.size()) || (lines[at].rfind("//!", 0U) == 0U) || !Number(lines[at], initial))
+            {
                 continue;
+            }
             // A slider needs limits even when the author gave none.
             if (!haveMinimum)
+            {
                 minimum = initial < 0 ? initial * 2 : 0;
+            }
             if (!haveMaximum)
+            {
                 maximum = std::max({initial * 2, minimum + 1, integer ? 100.f : 1.f});
+            }
             if (unsignedValue)
+            {
                 minimum = std::max(minimum, 0.f);
+            }
             if (minimum > maximum)
+            {
                 continue;
+            }
             initial = std::clamp(initial, minimum, maximum);
         }
         slot.parameterNames[index] = name;
@@ -172,90 +225,126 @@ inline void ReadHeaders(const std::string& text, Slot& slot)
     }
 }
 
-inline std::wstring SlotKey()
+[[nodiscard]] inline std::wstring SlotKey()
 {
     return DisplayProfiles::Root() + L"\\CustomShaders";
 }
 
-inline std::map<std::wstring, int> LoadAssignments()
+[[nodiscard]] inline std::map<std::wstring, int> LoadAssignments()
 {
     std::map<std::wstring, int> saved;
-    for (const auto& [name, value] : SettingsStore::At(SlotKey()).Values())
+    for (auto& [name, value] : SettingsStore::At(SlotKey()).Values())
     {
-        DWORD slot = 0;
-        if (value.type == REG_DWORD && value.data.size() == sizeof(slot))
-            memcpy(&slot, value.data.data(), sizeof(slot));
-        if (value.type == REG_DWORD && value.data.size() == sizeof(slot) && slot < DWORD(ShaderCustomCount))
-            saved[name] = int(slot);
+        DWORD slot{0U};
+        if ((value.type == REG_DWORD) && (value.data.size() == sizeof(slot)))
+        {
+            std::memcpy(&slot, value.data.data(), sizeof(slot));
+        }
+        if ((value.type == REG_DWORD) && (value.data.size() == sizeof(slot)) &&
+            (slot < static_cast<DWORD>(ShaderCustomCount)))
+        {
+            saved[name] = static_cast<int>(slot);
+        }
     }
     return saved;
 }
 
 // Earlier versions shipped SSimDownscaler with anti-ringing as this custom file;
 // it is now SSimDownscaler's AR switch, so the file is left off the list.
-inline constexpr const wchar_t* OldSsimAntiringFile = L"SSimDownscaler_AR.glsl";
+inline const constexpr wchar_t* OldSsimAntiringFile{L"SSimDownscaler_AR.glsl"};
 
 // The shader id the old file had, or -1.
-inline int OldSsimAntiringId()
+[[nodiscard]] inline int OldSsimAntiringId()
 {
     for (const auto& [name, slot] : LoadAssignments())
-        if (!_wcsicmp(name.c_str(), OldSsimAntiringFile))
+    {
+        if (!::_wcsicmp(name.c_str(), OldSsimAntiringFile))
+        {
             return ShaderBuiltinCount + slot;
+        }
+    }
     return -1;
 }
 
 // Slots of deleted files stay reserved, because settings still point at them.
 // They are given to new files only when no slot has been left unused.
-inline std::map<std::wstring, int> Assign(const std::vector<std::wstring>& files)
+[[nodiscard]] inline std::map<std::wstring, int> Assign(const std::vector<std::wstring>& files)
 {
-    auto saved = LoadAssignments();
+    auto saved{LoadAssignments()};
     std::map<std::wstring, int> result;
     std::set<int> taken;
     for (const auto& file : files)
-        if (const auto found = saved.find(file); found != saved.end() && taken.insert(found->second).second)
+    {
+        if (const auto found{saved.find(file)}; (found != saved.end()) && taken.insert(found->second).second)
+        {
             result[file] = found->second;
+        }
+    }
     SettingsStore::Batch batch;
-    const auto key = SettingsStore::At(SlotKey());
+    const auto key{SettingsStore::At(SlotKey())};
     for (const auto& file : files)
     {
         if (result.count(file))
+        {
             continue;
-        std::set<int> reserved = taken;
+        }
+        std::set<int> reserved{taken};
         for (const auto& entry : saved)
+        {
             reserved.insert(entry.second);
-        int slot = -1;
-        for (int i = 0; i < ShaderCustomCount && slot < 0; ++i)
+        }
+        int slot{-1};
+        for (int i{0}; (i < ShaderCustomCount) && (slot < 0); ++i)
+        {
             if (!reserved.count(i))
+            {
                 slot = i;
-        for (auto entry = saved.begin(); slot < 0 && entry != saved.end(); ++entry)
+            }
+        }
+        for (auto entry{saved.begin()}; (slot < 0) && (entry != saved.end()); ++entry)
+        {
             if (!taken.count(entry->second))
             {
                 slot = entry->second;
-                key.Delete(entry->first.c_str());
+                if (key.Delete(entry->first.c_str()) != ERROR_SUCCESS)
+                {
+                    slot = -1;
+                    break;
+                }
                 saved.erase(entry);
                 break;
             }
+        }
         if (slot < 0)
+        {
             break;
+        }
         result[file] = slot;
         taken.insert(slot);
         saved[file] = slot;
-        const DWORD value = DWORD(slot);
-        key.Set(file.c_str(), REG_DWORD, &value, sizeof(value));
+        DWORD value{static_cast<DWORD>(slot)};
+        if (key.Set(file.c_str(), REG_DWORD, &value, sizeof(value)) != ERROR_SUCCESS)
+        {
+            result.erase(file);
+            taken.erase(slot);
+            saved.erase(file);
+        }
     }
     return result;
 }
 
-inline std::string Signature(const Table& table)
+[[nodiscard]] inline std::string Signature(const Table& table)
 {
     std::ostringstream out;
-    for (const auto& slot : table.slots)
+    for (auto& slot : table.slots)
     {
         out << slot.parts.size() << '|' << slot.file << '|' << slot.usable << '|' << slot.count;
-        for (int i = 0; i < slot.count; ++i)
+        for (int i{0}; i < slot.count; ++i)
+        {
             out << '|' << slot.parameterNames[i] << ',' << slot.parameters[i].initial << ','
                 << slot.parameters[i].minimum << ',' << slot.parameters[i].maximum << ',' << slot.parameters[i].integer
                 << ',' << slot.choices[i].size();
+        }
         out << '\n';
     }
     return out.str();
@@ -268,18 +357,20 @@ struct Entry
     std::vector<std::wstring> parts;
 };
 
-inline std::wstring Lower(std::wstring text)
+[[nodiscard]] inline std::wstring Lower(std::wstring text)
 {
     std::transform(text.begin(), text.end(), text.begin(), towlower);
     return text;
 }
 
-inline std::string Quoted(const std::string& line, const char* marker)
+[[nodiscard]] inline std::string Quoted(const std::string& line, const char* const marker)
 {
-    const auto at = line.find(marker);
+    const auto at{line.find(marker)};
     if (at == std::string::npos)
+    {
         return {};
-    const auto first = at + strlen(marker), last = line.find('"', first);
+    }
+    const auto first{at + std::strlen(marker)}, last{line.find('"', first)};
     return last == std::string::npos ? std::string() : line.substr(first, last - first);
 }
 
@@ -290,65 +381,79 @@ inline void ReadPackage(const std::filesystem::path& conf,
                         std::vector<Entry>& entries,
                         std::set<std::wstring>& members)
 {
-    const auto base = conf.parent_path();
+    const auto base{conf.parent_path()};
     std::ifstream stream(conf);
     for (std::string line; std::getline(stream, line);)
     {
         line = Trim(line);
-        const auto chain = Quoted(line, "glsl-shaders set \"");
-        if (line.empty() || line[0] == '#' || chain.empty())
+        const auto chain{Quoted(line, "glsl-shaders set \"")};
+        if (line.empty() || (line[0] == '#') || chain.empty())
+        {
             continue;
-        const auto name = Quoted(line, "show-text \"");
+        }
+        const auto name{Quoted(line, "show-text \"")};
         Entry entry;
         entry.key = conf.lexically_relative(folder).wstring() + L"#" + Wide(name.empty() ? chain : name);
         entry.label = name.empty() ? base.filename().wstring() : Wide(name);
         std::istringstream list(chain);
-        bool valid = true;
+        bool valid{true};
         for (std::string part; std::getline(list, part, ';');)
         {
             part = Trim(part);
             if (part.rfind("~~/", 0) == 0)
+            {
                 part.erase(0, 3);
-            if (part.empty() || part.find("..") != std::string::npos)
+            }
+            if (part.empty() || (part.find("..") != std::string::npos))
             {
                 valid = false;
                 continue;
             }
-            const auto path = (base / Wide(part)).lexically_normal();
+            const auto path{(base / Wide(part)).lexically_normal()};
             members.insert(Lower(path.wstring()));
             entry.parts.push_back(path.wstring());
         }
         if (!valid)
+        {
             entry.parts.clear();
+        }
         entries.push_back(std::move(entry));
     }
 }
 
-inline std::vector<Entry> FindEntries(const std::filesystem::path& folder)
+[[nodiscard]] inline std::vector<Entry> FindEntries(const std::filesystem::path& folder)
 {
     namespace fs = std::filesystem;
     std::vector<fs::path> confs, shaders;
     std::error_code error;
     fs::recursive_directory_iterator walk(folder, fs::directory_options::skip_permission_denied, error), end;
-    for (; !error && walk != end; walk.increment(error))
+    for (; !error && (walk != end); walk.increment(error))
     {
-        const auto path = walk->path();
-        const auto name = Lower(path.filename().wstring());
+        const auto path{walk->path()};
+        const auto name{Lower(path.filename().wstring())};
         std::error_code fileError;
         if (walk->is_directory(fileError))
         {
             // Mac archives add a __MACOSX folder of metadata.
-            if (name == L"__macosx" || walk.depth() >= 3)
+            if ((name == L"__macosx") || (walk.depth() >= 3))
+            {
                 walk.disable_recursion_pending();
+            }
             continue;
         }
-        const auto extension = Lower(path.extension().wstring());
-        if (name.rfind(L"._", 0) == 0 || !walk->is_regular_file(fileError))
+        const auto extension{Lower(path.extension().wstring())};
+        if ((name.rfind(L"._", 0) == 0) || !walk->is_regular_file(fileError))
+        {
             continue;
+        }
         if (name == L"input.conf")
+        {
             confs.push_back(path);
-        else if (extension == L".glsl" || extension == L".hook")
+        }
+        else if ((extension == L".glsl") || (extension == L".hook"))
+        {
             shaders.push_back(path);
+        }
     }
     std::sort(confs.begin(), confs.end());
     std::sort(shaders.begin(), shaders.end());
@@ -357,22 +462,25 @@ inline std::vector<Entry> FindEntries(const std::filesystem::path& folder)
     std::vector<std::wstring> packageFolders;
     for (const auto& conf : confs)
     {
-        const auto before = entries.size();
+        const auto before{entries.size()};
         ReadPackage(conf, folder, entries, members);
         if (entries.size() != before)
+        {
             packageFolders.push_back(Lower((conf.parent_path() / L"shaders").wstring()) + L"\\");
+        }
     }
     for (const auto& shader : shaders)
     {
         // The single files of a package are parts of its chains.
-        const auto lower = Lower(shader.lexically_normal().wstring());
-        const bool inPackage = std::any_of(packageFolders.begin(),
-                                           packageFolders.end(),
-                                           [&](const std::wstring& dir) { return lower.rfind(dir, 0) == 0; });
+        const auto lower{Lower(shader.lexically_normal().wstring())};
+        const bool inPackage{std::any_of(
+            packageFolders.begin(), packageFolders.end(), [&](std::wstring& dir) { return lower.rfind(dir, 0) == 0; })};
         if (!inPackage && !members.count(lower) &&
-            _wcsicmp(shader.lexically_relative(folder).c_str(), OldSsimAntiringFile))
+            ::_wcsicmp(shader.lexically_relative(folder).c_str(), OldSsimAntiringFile))
+        {
             entries.push_back(
                 {shader.lexically_relative(folder).wstring(), shader.stem().wstring(), {shader.wstring()}});
+        }
     }
     return entries;
 }
@@ -388,37 +496,49 @@ inline void Refresh()
     {
         // Deleting a built-in shader's file takes it off the list. Without the
         // folder at all the install is broken, and nothing is hidden.
-        const auto builtin = Folder().parent_path() / L"PlayKit";
+        const auto builtin{Folder().parent_path() / L"PlayKit"};
         std::error_code folderError;
-        uint32_t missing = 0;
+        std::uint32_t missing{0U};
         if (std::filesystem::is_directory(builtin, folderError))
-            for (int id = 0; id < ShaderBuiltinCount; ++id)
+        {
+            for (int id{0}; id < ShaderBuiltinCount; ++id)
             {
                 std::error_code fileError;
                 if (!std::filesystem::exists(builtin / BuiltinShaderCatalog[id].file, fileError))
-                    missing |= 1u << id;
+                {
+                    missing |= 1U << id;
+                }
             }
+        }
         BuiltinShadersMissing.store(missing);
-        const auto entries = FindEntries(Folder());
+        const auto entries{FindEntries(Folder())};
         std::vector<std::wstring> keys;
         for (const auto& entry : entries)
+        {
             keys.push_back(entry.key);
-        const auto assigned = Assign(keys);
-        auto next = std::make_unique<Table>();
+        }
+        const auto assigned{Assign(keys)};
+        auto next{std::make_unique<Table>()};
         for (auto& info : next->infos)
+        {
             info = EmptyShaderSlot;
+        }
         std::set<std::wstring> labels;
-        for (int id = 0; id < ShaderBuiltinCount; ++id)
+        for (int id{0}; id < ShaderBuiltinCount; ++id)
+        {
             labels.insert(BuiltinShaderCatalog[id].label);
+        }
         for (const auto& entry : entries)
         {
-            const auto found = assigned.find(entry.key);
+            const auto found{assigned.find(entry.key)};
             if (found == assigned.end())
+            {
                 continue;
-            auto& slot = next->slots[size_t(found->second)];
+            }
+            auto& slot{next->slots[static_cast<std::size_t>(found->second)]};
             slot.file = Utf8(entry.key);
             slot.parts = entry.parts;
-            bool complete = !entry.parts.empty();
+            bool complete{!entry.parts.empty()};
             for (const auto& part : entry.parts)
             {
                 // The headers are at the top; shaders can embed megabytes of weights.
@@ -426,36 +546,42 @@ inline void Refresh()
                 complete = complete && stream.good();
                 std::string text(256 * 1024, '\0');
                 stream.read(text.data(), std::streamsize(text.size()));
-                text.resize(size_t(stream.gcount()));
+                text.resize(static_cast<std::size_t>(stream.gcount()));
                 ReadHeaders(text, slot);
             }
             slot.usable = slot.usable && complete;
             // The menu finds a shader's card by its title.
             slot.label = entry.label;
             while (!labels.insert(slot.usable ? slot.label : slot.label + L" (not compatible)").second)
+            {
                 slot.label += L" (Custom)";
+            }
             if (!slot.usable)
             {
                 slot.label += L" (not compatible)";
-                slot.count = 0;
+                slot.count = 0U;
             }
-            for (int i = 0; i < slot.count; ++i)
+            for (int i{0}; i < slot.count; ++i)
+            {
                 slot.parameters[i].name = slot.parameterNames[i].c_str();
-            auto& info = next->infos[size_t(found->second)];
+            }
+            auto& info{next->infos[static_cast<std::size_t>(found->second)]};
             info = EmptyShaderSlot;
             info.file = slot.file.c_str();
             info.label = slot.label.c_str();
             info.category = L"Custom";
             info.help = L"From the shaders\\Custom folder beside the renderer.";
             info.count = slot.count;
-            std::copy(std::begin(slot.parameters), std::end(slot.parameters), info.parameters);
+            std::copy(slot.parameters.begin(), slot.parameters.end(), info.parameters.begin());
             info.parts = &slot.parts;
-            info.choices = slot.choices;
+            info.choices = slot.choices.data();
             info.usable = slot.usable;
         }
         next->signature = Signature(*next);
-        if (!kept.empty() && kept.back()->signature == next->signature)
+        if (!kept.empty() && (kept.back()->signature == next->signature))
+        {
             return;
+        }
         CustomShaderSlots.store(next->infos.data());
         kept.push_back(std::move(next));
     }
@@ -464,4 +590,4 @@ inline void Refresh()
         // Custom shaders are optional; playback and the menu go on without them.
     }
 }
-}
+} // namespace CustomShaders

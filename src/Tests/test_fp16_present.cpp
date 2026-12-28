@@ -3,47 +3,56 @@
 // display's white, so SDR white must be written as 1.0; with Windows HDR on,
 // SDR white is written at Windows' SDR content brightness, as Windows shows
 // an integer SDR output (scRGB white / 80).
+
 #include "Renderer/Backend.h"
 #include "Renderer/SdrWhiteLevel.h"
-#include <d3d11_1.h>
+
+#ifdef _WIN32
+#include <Windows.h>
 #include <DirectXPackedVector.h>
+#include <d3d11_1.h>
 #include <dxgi1_6.h>
 #include <wrl/client.h>
+#endif
+
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
+
 using Microsoft::WRL::ComPtr;
 
-static void Check(bool ok, const char* text)
+static void Check(const bool ok, const char* const text)
 {
     if (!ok)
     {
-        printf("FAIL %s\n", text);
-        exit(1);
+        std::printf("FAIL %s\n", text);
+        std::exit(1);
     }
 }
 
 int main()
 {
     setvbuf(stdout, nullptr, _IONBF, 0);
-    WNDCLASSW wc = {};
+    WNDCLASSW wc{};
     wc.lpfnWndProc = DefWindowProcW;
-    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.hInstance = ::GetModuleHandleW(nullptr);
     wc.lpszClassName = L"FrankyFp16PresentTest";
-    RegisterClassW(&wc);
-    HWND window = CreateWindowExW(0,
-                                  wc.lpszClassName,
-                                  L"16-bit SDR presentation test",
-                                  WS_POPUP,
-                                  0,
-                                  0,
-                                  64,
-                                  64,
-                                  nullptr,
-                                  nullptr,
-                                  wc.hInstance,
-                                  nullptr);
+    ::RegisterClassW(&wc);
+    const HWND window{::CreateWindowExW(0,
+                                        wc.lpszClassName,
+                                        L"16-bit SDR presentation test",
+                                        WS_POPUP,
+                                        0,
+                                        0,
+                                        64,
+                                        64,
+                                        nullptr,
+                                        nullptr,
+                                        wc.hInstance,
+                                        nullptr)};
     Check(window != nullptr, "hidden test window");
     PlaceboBackend b;
     RenderSettings s;
@@ -63,17 +72,21 @@ int main()
     f.matrix = PL_COLOR_SYSTEM_BT_709;
     f.levels = PL_COLOR_LEVELS_LIMITED;
     f.color = pl_color_space_bt709;
-    std::vector<uint8_t> data(64 * 64 * 3 / 2, 128);
-    for (int y = 0; y < 64; y++)
-        for (int x = 0; x < 64; x++)
-            data[y * 64 + x] = x < 32 ? 235 : 16;
+    std::vector<std::uint8_t> data(64U * 64U * 3U / 2U, 128U);
+    for (int y{0}; y < 64; ++y)
+    {
+        for (int x{0}; x < 64; ++x)
+        {
+            data[y * 64U + x] = x < 32U ? 235U : 16U;
+        }
+    }
     Check(SUCCEEDED(b.Upload(f, data.data(), data.size())), "SDR source");
-    bool advancedColor = false;
-    float windowsWhite = 0;
-    float white = -1, black = -1;
-    DXGI_FORMAT presented = DXGI_FORMAT_UNKNOWN;
+    bool advancedColor{false};
+    float windowsWhite{0};
+    float white{-1}, black{-1};
+    DXGI_FORMAT presented{DXGI_FORMAT_UNKNOWN};
     b.SetPresentProbeForTest(
-        [&](ID3D11Texture2D* texture)
+        [&](ID3D11Texture2D* const texture)
         {
             ComPtr<ID3D11Device> device;
             texture->GetDevice(&device);
@@ -89,12 +102,12 @@ int main()
             ComPtr<ID3D11Texture2D> staging;
             Check(SUCCEEDED(device->CreateTexture2D(&d, nullptr, &staging)), "capture texture");
             context->CopyResource(staging.Get(), texture);
-            D3D11_MAPPED_SUBRESOURCE map = {};
+            D3D11_MAPPED_SUBRESOURCE map{};
             Check(SUCCEEDED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &map)), "capture pixels");
             if (d.Format == DXGI_FORMAT_R16G16B16A16_FLOAT)
             {
-                const auto* row = reinterpret_cast<const uint16_t*>(static_cast<const uint8_t*>(map.pData) +
-                                                                    map.RowPitch * (d.Height / 2));
+                const auto* const row{reinterpret_cast<const std::uint16_t*>(
+                    static_cast<const std::uint8_t*>(map.pData) + map.RowPitch * (d.Height / 2U))};
                 white = DirectX::PackedVector::XMConvertHalfToFloat(row[(d.Width / 8) * 4 + 1]);
                 black = DirectX::PackedVector::XMConvertHalfToFloat(row[(d.Width * 7 / 8) * 4 + 1]);
             }
@@ -104,13 +117,13 @@ int main()
             ComPtr<IDXGIAdapter> adapter;
             device.As(&dxgi);
             dxgi->GetAdapter(&adapter);
-            const HMONITOR monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+            const HMONITOR monitor{::MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST)};
             ComPtr<IDXGIOutput> output;
-            for (UINT i = 0; SUCCEEDED(adapter->EnumOutputs(i, &output)); ++i, output.Reset())
+            for (UINT i{0U}; SUCCEEDED(adapter->EnumOutputs(i, &output)); ++i, output.Reset())
             {
                 ComPtr<IDXGIOutput6> output6;
-                DXGI_OUTPUT_DESC1 desc = {};
-                if (SUCCEEDED(output.As(&output6)) && SUCCEEDED(output6->GetDesc1(&desc)) && desc.Monitor == monitor)
+                DXGI_OUTPUT_DESC1 desc{};
+                if (SUCCEEDED(output.As(&output6)) && SUCCEEDED(output6->GetDesc1(&desc)) && (desc.Monitor == monitor))
                 {
                     advancedColor = desc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
                     windowsWhite = SdrWhiteLevel::Nits(desc.DeviceName);
@@ -119,37 +132,46 @@ int main()
         });
     Check(SUCCEEDED(b.Present()), "present");
     Check(presented == DXGI_FORMAT_R16G16B16A16_FLOAT, "16-bit float swapchain");
-    const float expected = !advancedColor ? 1.f : (windowsWhite > 0 ? windowsWhite : 203.f) / 80.f;
-    printf("Windows HDR %s: SDR white %.4f (expected %.4f), black %.4f\n",
-           advancedColor ? "on" : "off",
-           white,
-           expected,
-           black);
+    const float expected{!advancedColor ? 1.f : (windowsWhite > 0 ? windowsWhite : 203.f) / 80.f};
+    std::printf("Windows HDR %s: SDR white %.4f (expected %.4f), black %.4f\n",
+                advancedColor ? "on" : "off",
+                white,
+                expected,
+                black);
     Check(std::abs(white - expected) < .02f * expected, "SDR white level on the scRGB swapchain");
     Check(std::abs(black) < .005f, "SDR black level");
-    puts("PASS 16-bit float output keeps SDR white and black levels");
+    std::puts("PASS 16-bit float output keeps SDR white and black levels");
 
     // Issue #47: host subtitles in the black bars must not stay from frame to
     // frame. A letterboxed video (64x16); the painter draws a white block in
     // the bottom bar at a new column every frame.
     {
-        int column = 0;
+        int column{0};
         b.SetOverlayPainter(
-            [&](ID3D11Device*, ID3D11DeviceContext* context, int, int h, const RECT&)
+            [&]([[maybe_unused]] ID3D11Device* const device,
+                ID3D11DeviceContext* const context,
+                [[maybe_unused]] const int width,
+                const int h,
+                [[maybe_unused]] const RECT& target)
             {
                 ComPtr<ID3D11RenderTargetView> view;
                 context->OMGetRenderTargets(1, &view, nullptr);
                 ComPtr<ID3D11DeviceContext1> context1;
                 if (!view || FAILED(context->QueryInterface(IID_PPV_ARGS(&context1))))
+                {
                     return E_FAIL;
-                const float white[4] = {1, 1, 1, 1};
-                const D3D11_RECT block = {LONG(column * 16 + 2), LONG(h - 12), LONG(column * 16 + 14), LONG(h - 4)};
-                context1->ClearView(view.Get(), white, &block, 1);
+                }
+                const std::array<float, 4U> white{1, 1, 1, 1};
+                const D3D11_RECT block{static_cast<LONG>(column * 16 + 2),
+                                       static_cast<LONG>(h - 12),
+                                       static_cast<LONG>(column * 16 + 14),
+                                       static_cast<LONG>(h - 4)};
+                context1->ClearView(view.Get(), white.data(), &block, 1);
                 return S_OK;
             });
-        float lit[4] = {};
+        std::array<float, 4U> lit{};
         b.SetPresentProbeForTest(
-            [&](ID3D11Texture2D* texture)
+            [&](ID3D11Texture2D* const texture)
             {
                 ComPtr<ID3D11Device> device;
                 texture->GetDevice(&device);
@@ -164,27 +186,31 @@ int main()
                 ComPtr<ID3D11Texture2D> staging;
                 Check(SUCCEEDED(device->CreateTexture2D(&d, nullptr, &staging)), "bar capture texture");
                 context->CopyResource(staging.Get(), texture);
-                D3D11_MAPPED_SUBRESOURCE map = {};
+                D3D11_MAPPED_SUBRESOURCE map{};
                 Check(SUCCEEDED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &map)), "bar capture pixels");
-                const auto* row = reinterpret_cast<const uint16_t*>(static_cast<const uint8_t*>(map.pData) +
-                                                                    map.RowPitch * (d.Height - 8));
-                for (int c = 0; c < 4; c++)
+                const auto* const row{reinterpret_cast<const std::uint16_t*>(
+                    static_cast<const std::uint8_t*>(map.pData) + map.RowPitch * (d.Height - 8U))};
+                for (int c{0}; c < 4; ++c)
+                {
                     lit[c] = DirectX::PackedVector::XMConvertHalfToFloat(row[(c * 16 + 8) * 4 + 1]);
+                }
                 context->Unmap(staging.Get(), 0);
             });
-        VideoFrame wide = f;
+        VideoFrame wide{f};
         wide.height = 16;
-        std::vector<uint8_t> letterbox(64 * 16 * 3 / 2, 128);
-        for (column = 0; column < 4; column++)
+        const std::vector<std::uint8_t> letterbox(64U * 16U * 3U / 2U, 128U);
+        for (column = 0; column < 4; ++column)
         {
             Check(SUCCEEDED(b.Upload(wide, letterbox.data(), letterbox.size())), "letterboxed source");
             Check(SUCCEEDED(b.Present()), "present with subtitles");
-            for (int c = 0; c < 4; c++)
+            for (int c{0}; c < 4; ++c)
+            {
                 Check((lit[c] > .1f) == (c == column), "only the current subtitle shows in the black bar");
+            }
         }
         b.SetOverlayPainter({});
-        puts("PASS subtitles in the black bars do not stay from frame to frame (#47)");
+        std::puts("PASS subtitles in the black bars do not stay from frame to frame (#47)");
     }
-    DestroyWindow(window);
+    ::DestroyWindow(window);
     return 0;
 }

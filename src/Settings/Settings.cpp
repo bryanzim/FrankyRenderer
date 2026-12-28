@@ -1,110 +1,140 @@
+// Settings.ini shows the binary settings blocks field by field.
+
 #include "Settings/Settings.h"
-#include "Settings/SettingsChoices.h"
-#include "Settings/HdrTuning.h"
+
 #include "Renderer/DisplayModes.h"
-#include "Settings/SettingsFileFields.h"
 #include "Settings/CustomShaders.h"
+#include "Settings/HdrTuning.h"
+#include "Settings/SettingsChoices.h"
+#include "Settings/SettingsFileFields.h"
+
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
+#include <cwchar>
 #include <mutex>
 
-// Settings.ini shows the binary settings blocks field by field.
-static const bool g_fileFields = (SettingsFileFields::Register(), true);
+static const bool g_fileFields{(SettingsFileFields::Register(), true)};
 
-static std::wstring Key(const std::wstring& display = {})
+[[nodiscard]] static std::wstring Key(const std::wstring& display = {})
 {
     return display.empty() ? DisplayProfiles::Root() : DisplayProfiles::Key(display);
 }
 
-static void Float(const SettingsStore::Key& key, const wchar_t* name, float& value)
+static void Float(const SettingsStore::Key& key, const wchar_t* const name, float& value)
 {
-    DWORD type = 0, bytes = sizeof(value);
+    DWORD type{0U}, bytes{sizeof(value)};
     float saved;
-    if (key.Query(name, &type, reinterpret_cast<BYTE*>(&saved), &bytes) == ERROR_SUCCESS && type == REG_BINARY &&
-        bytes == sizeof(saved) && std::isfinite(saved))
+    if ((key.Query(name, &type, reinterpret_cast<BYTE*>(&saved), &bytes) == ERROR_SUCCESS) && (type == REG_BINARY) &&
+        (bytes == sizeof(saved)) && std::isfinite(saved))
+    {
         value = saved;
+    }
 }
 
-static void Bool(const SettingsStore::Key& key, const wchar_t* name, BOOL& value)
+static void Bool(const SettingsStore::Key& key, const wchar_t* const name, BOOL& value)
 {
-    DWORD type = 0, bytes = sizeof(DWORD), saved;
-    if (key.Query(name, &type, reinterpret_cast<BYTE*>(&saved), &bytes) == ERROR_SUCCESS && type == REG_DWORD &&
-        bytes == sizeof(saved))
+    DWORD type{0U}, bytes{sizeof(DWORD)}, saved;
+    if ((key.Query(name, &type, reinterpret_cast<BYTE*>(&saved), &bytes) == ERROR_SUCCESS) && (type == REG_DWORD) &&
+        (bytes == sizeof(saved)))
+    {
         value = !!saved;
+    }
 }
 
-template <size_t N> static void String(const SettingsStore::Key& key, const wchar_t* name, wchar_t (&value)[N])
+template <std::size_t N>
+static void String(const SettingsStore::Key& key, const wchar_t* const name, std::array<wchar_t, N>& value)
 {
-    DWORD type = 0, bytes = sizeof(value);
-    wchar_t saved[N] = {};
-    if (key.Query(name, &type, reinterpret_cast<BYTE*>(saved), &bytes) == ERROR_SUCCESS && type == REG_SZ &&
-        bytes <= sizeof(saved) && saved[N - 1] == 0)
-        wcscpy_s(value, saved);
+    DWORD type{0U}, bytes{static_cast<DWORD>(value.size() * sizeof(wchar_t))};
+    std::array<wchar_t, N> saved{};
+    if ((key.Query(name, &type, reinterpret_cast<BYTE*>(saved.data()), &bytes) == ERROR_SUCCESS) && (type == REG_SZ) &&
+        (bytes <= saved.size() * sizeof(wchar_t)) && (saved[N - 1U] == 0U))
+    {
+        ::wcscpy_s(value.data(), value.size(), saved.data());
+    }
 }
 
-static void Path(const SettingsStore::Key& key, const wchar_t* name, wchar_t (&value)[1024])
+static void Path(const SettingsStore::Key& key, const wchar_t* const name, std::array<wchar_t, 1024U>& value)
 {
-    DWORD type = 0, bytes = sizeof(value);
-    wchar_t saved[1024] = {};
-    if (key.Query(name, &type, reinterpret_cast<BYTE*>(saved), &bytes) == ERROR_SUCCESS && type == REG_SZ &&
-        bytes <= sizeof(saved) && saved[1023] == 0)
-        wcscpy_s(value, saved);
+    DWORD type{0U}, bytes{static_cast<DWORD>(value.size() * sizeof(wchar_t))};
+    std::array<wchar_t, 1024U> saved{};
+    if ((key.Query(name, &type, reinterpret_cast<BYTE*>(saved.data()), &bytes) == ERROR_SUCCESS) && (type == REG_SZ) &&
+        (bytes <= saved.size() * sizeof(wchar_t)) && (saved[1023U] == 0U))
+    {
+        ::wcscpy_s(value.data(), value.size(), saved.data());
+    }
 }
 
 static void LoadScaling(const SettingsStore::Key& key, PlaceboSettings& settings)
 {
-    DWORD type = 0, bytes = sizeof(ScalingSettings);
+    DWORD type{0U}, bytes{sizeof(ScalingSettings)};
     ScalingSettings saved;
-    const LONG result = key.Query(L"ScalingV1", &type, reinterpret_cast<BYTE*>(&saved), &bytes);
+    const LONG result{key.Query(L"ScalingV1", &type, reinterpret_cast<BYTE*>(&saved), &bytes)};
     if (result != ERROR_FILE_NOT_FOUND)
     {
-        if (result == ERROR_SUCCESS && type == REG_BINARY && bytes == sizeof(saved) && ValidScaling(saved))
+        if ((result == ERROR_SUCCESS) && (type == REG_BINARY) && (bytes == sizeof(saved)) && ValidScaling(saved))
+        {
             settings.scaling = saved;
+        }
         return;
     }
     // Migrate explicit legacy selections without overwriting existing pictures.
-    auto name = [](const wchar_t* value, char (&out)[64])
-    {
-        size_t i = 0;
-        for (; i < 63 && value[i]; i++)
-            out[i] = static_cast<char>(value[i]);
-        out[i] = 0;
-    };
+    const auto name{[](const wchar_t* const value, std::array<char, 64U>& out)
+                    {
+                        std::size_t i{0U};
+                        for (; (i < 63U) && value[i]; ++i)
+                        {
+                            out[i] = static_cast<char>(value[i]);
+                        }
+                        out[i] = 0U;
+                    }};
     if (key.Query(L"Upscaler", nullptr, nullptr, nullptr) == ERROR_SUCCESS)
-        name(settings.upscaler, settings.scaling.filters[0].filter);
-    if (key.Query(L"Downscaler", nullptr, nullptr, nullptr) == ERROR_SUCCESS)
-        name(settings.downscaler, settings.scaling.filters[1].filter);
-    if (settings.chromaScaler)
-        strcpy_s(settings.scaling.filters[2].filter, ScalerChoices[settings.chromaScaler - 1].name);
-    settings.scaling.antiringing = settings.antiringing > 0 ? settings.antiringing : -1;
-    for (int i = 0; i < 2; i++)
     {
-        const float blur = i ? settings.downscalerBlur : settings.upscalerBlur;
+        name(settings.upscaler.data(), settings.scaling.filters[0].filter);
+    }
+    if (key.Query(L"Downscaler", nullptr, nullptr, nullptr) == ERROR_SUCCESS)
+    {
+        name(settings.downscaler.data(), settings.scaling.filters[1].filter);
+    }
+    if (settings.chromaScaler)
+    {
+        ::strcpy_s(settings.scaling.filters[2].filter.data(),
+                   settings.scaling.filters[2].filter.size(),
+                   ScalerChoices[settings.chromaScaler - 1].name);
+    }
+    settings.scaling.antiringing = settings.antiringing > 0 ? settings.antiringing : -1;
+    for (int i{0}; i < 2; ++i)
+    {
+        const float blur{i ? settings.downscalerBlur : settings.upscalerBlur};
         if (blur > 0)
         {
-            auto& f = settings.scaling.filters[i];
-            strcpy_s(f.preset, f.filter);
-            strcpy_s(f.filter, "custom");
+            auto& f{settings.scaling.filters[i]};
+            ::strcpy_s(f.preset.data(), f.preset.size(), f.filter.data());
+            ::strcpy_s(f.filter.data(), f.filter.size(), "custom");
             f.overrides |= 4;
             f.values[2] = blur;
         }
     }
     if (!ValidScaling(settings.scaling))
+    {
         settings.scaling = {};
+    }
 }
 
 // Keep every valid part of a stored profile. One out-of-range value, for
 // example after an update narrows a limit, must not reset the whole display.
-static PlaceboSettings Salvage(const PlaceboSettings& loaded)
+[[nodiscard]] static PlaceboSettings Salvage(const PlaceboSettings& loaded)
 {
     PlaceboSettings result;
-    wcscpy_s(result.displayProfile, loaded.displayProfile);
+    ::wcscpy_s(result.displayProfile.data(), result.displayProfile.size(), loaded.displayProfile.data());
     using Copy = void (*)(PlaceboSettings&, const PlaceboSettings&);
 #define GROUP(...) [](PlaceboSettings& d, const PlaceboSettings& s) { __VA_ARGS__; }
 #define FIELD(name) GROUP(d.name = s.name)
-#define COPY_TEXT(name) GROUP(memcpy(d.name, s.name, sizeof(d.name)))
-    const Copy groups[] = {
+#define COPY_TEXT(name) GROUP(d.name = s.name)
+    const std::array<Copy, 91U> groups{{
         FIELD(tonal),
         FIELD(userShaders),
         FIELD(blackBars),
@@ -151,13 +181,13 @@ static PlaceboSettings Salvage(const PlaceboSettings& loaded)
         FIELD(ditherTemporal),
         FIELD(chromaScaler),
         FIELD(outputFormat),
-        GROUP(memcpy(d.iccPath, s.iccPath, sizeof(d.iccPath)); d.iccEnabled = s.iccEnabled),
+        GROUP(d.iccPath = s.iccPath; d.iccEnabled = s.iccEnabled),
         COPY_TEXT(iccPath),
         FIELD(iccIntent),
-        GROUP(memcpy(d.lutPath, s.lutPath, sizeof(d.lutPath)); d.lutEnabled = s.lutEnabled),
+        GROUP(d.lutPath = s.lutPath; d.lutEnabled = s.lutEnabled),
         COPY_TEXT(lutPath),
         FIELD(lutFromFolder),
-        GROUP(memcpy(d.hdrLutPath, s.hdrLutPath, sizeof(d.hdrLutPath)); d.hdrLutEnabled = s.hdrLutEnabled),
+        GROUP(d.hdrLutPath = s.hdrLutPath; d.hdrLutEnabled = s.hdrLutEnabled),
         COPY_TEXT(hdrLutPath),
         FIELD(adaptiveSharpen),
         FIELD(sharpenStrength),
@@ -197,77 +227,89 @@ static PlaceboSettings Salvage(const PlaceboSettings& loaded)
         FIELD(displayModeDelay),
         FIELD(windowsHdrToggle),
         FIELD(shaderAutoOrder),
-    };
+    }};
 #undef COPY_TEXT
 #undef FIELD
 #undef GROUP
-    for (const auto copy : groups)
+    for (auto copy : groups)
     {
-        auto candidate = result;
+        auto candidate{result};
         copy(candidate, loaded);
         if (SUCCEEDED(ValidateSettings(candidate)))
+        {
             result = candidate;
+        }
     }
     return result;
 }
 
-PlaceboSettings LoadSettings(const std::wstring& display)
+[[nodiscard]] PlaceboSettings LoadSettings(const std::wstring& display)
 {
     PlaceboSettings settings;
     if (!display.empty())
     {
         if (!DisplayProfiles::ValidId(display))
+        {
             return settings;
-        wcscpy_s(settings.displayProfile, display.c_str());
+        }
+        ::wcscpy_s(settings.displayProfile.data(), settings.displayProfile.size(), display.c_str());
     }
     SettingsStore::Key key;
     if (SettingsStore::Open(Key(display), key) != ERROR_SUCCESS)
-        return settings;
     {
-        DWORD t = 0, n = sizeof(UserShaderSettings);
+        return settings;
+    }
+    {
+        DWORD t{0U}, n{sizeof(UserShaderSettings)};
         UserShaderSettings saved;
-        const auto result = key.Query(L"UserShadersV4", &t, reinterpret_cast<BYTE*>(&saved), &n);
+        const auto result{key.Query(L"UserShadersV4", &t, reinterpret_cast<BYTE*>(&saved), &n)};
 
         // V3 held the built-in shaders only; custom slots start disabled.
         struct V3Shaders
         {
-            ShaderConfig shaders[ShaderBuiltinCount];
-            int order[ShaderBuiltinCount];
+            std::array<ShaderConfig, ShaderBuiltinCount> shaders;
+            std::array<int, ShaderBuiltinCount> order;
         } v3;
 
-        DWORD v3Size = sizeof(v3);
-        const auto resultV3 = result == ERROR_FILE_NOT_FOUND
-                                  ? key.Query(L"UserShadersV3", &t, reinterpret_cast<BYTE*>(&v3), &v3Size)
-                                  : result;
+        DWORD v3Size{sizeof(v3)};
+        const auto resultV3{result == ERROR_FILE_NOT_FOUND
+                                ? key.Query(L"UserShadersV3", &t, reinterpret_cast<BYTE*>(&v3), &v3Size)
+                                : result};
 
         // V2 held the first 21 shaders; the added ones start disabled.
         struct V2Shaders
         {
-            ShaderConfig shaders[21];
-            int order[21];
+            std::array<ShaderConfig, 21> shaders;
+            std::array<int, 21> order;
         } v2;
 
-        DWORD v2Size = sizeof(v2);
-        if (result == ERROR_SUCCESS && t == REG_BINARY && n == sizeof(saved) && ValidUserShaders(saved))
+        DWORD v2Size{sizeof(v2)};
+        if ((result == ERROR_SUCCESS) && (t == REG_BINARY) && (n == sizeof(saved)) && ValidUserShaders(saved))
+        {
             settings.userShaders = saved;
-        else if (result == ERROR_FILE_NOT_FOUND && resultV3 == ERROR_SUCCESS)
-        {
-            UserShaderSettings migrated;
-            std::copy(std::begin(v3.shaders), std::end(v3.shaders), migrated.shaders);
-            std::copy(std::begin(v3.order), std::end(v3.order), migrated.order);
-            CompleteShaderOrder(migrated.order, ShaderBuiltinCount);
-            if (t == REG_BINARY && v3Size == sizeof(v3) && ValidUserShaders(migrated))
-                settings.userShaders = migrated;
         }
-        else if (result == ERROR_FILE_NOT_FOUND &&
-                 key.Query(L"UserShadersV2", &t, reinterpret_cast<BYTE*>(&v2), &v2Size) == ERROR_SUCCESS)
+        else if ((result == ERROR_FILE_NOT_FOUND) && (resultV3 == ERROR_SUCCESS))
         {
             UserShaderSettings migrated;
-            std::copy(std::begin(v2.shaders), std::end(v2.shaders), migrated.shaders);
-            std::copy(std::begin(v2.order), std::end(v2.order), migrated.order);
-            CompleteShaderOrder(migrated.order, 21);
-            if (t == REG_BINARY && v2Size == sizeof(v2) && ValidUserShaders(migrated))
+            std::copy(std::begin(v3.shaders), std::end(v3.shaders), migrated.shaders.begin());
+            std::copy(std::begin(v3.order), std::end(v3.order), migrated.order.begin());
+            CompleteShaderOrder(migrated.order, ShaderBuiltinCount);
+            if ((t == REG_BINARY) && (v3Size == sizeof(v3)) && ValidUserShaders(migrated))
+            {
                 settings.userShaders = migrated;
+            }
+        }
+        else if ((result == ERROR_FILE_NOT_FOUND) &&
+                 (key.Query(L"UserShadersV2", &t, reinterpret_cast<BYTE*>(&v2), &v2Size) == ERROR_SUCCESS))
+        {
+            UserShaderSettings migrated;
+            std::copy(std::begin(v2.shaders), std::end(v2.shaders), migrated.shaders.begin());
+            std::copy(std::begin(v2.order), std::end(v2.order), migrated.order.begin());
+            CompleteShaderOrder(migrated.order, 21);
+            if ((t == REG_BINARY) && (v2Size == sizeof(v2)) && ValidUserShaders(migrated))
+            {
+                settings.userShaders = migrated;
+            }
         }
         else if (result == ERROR_FILE_NOT_FOUND)
         {
@@ -275,71 +317,86 @@ PlaceboSettings LoadSettings(const std::wstring& display)
             // Processing control and preserve all other shader settings/order.
             struct LegacyShaders
             {
-                ShaderConfig shaders[22];
-                int order[22];
+                std::array<ShaderConfig, 22> shaders;
+                std::array<int, 22> order;
             } old;
 
-            constexpr int legacyCount = 21; // V1 shaders after dropping index 0
+            constexpr int legacyCount{21}; // V1 shaders after dropping index 0
 
             n = sizeof(old);
-            if (key.Query(L"UserShadersV1", &t, reinterpret_cast<BYTE*>(&old), &n) == ERROR_SUCCESS &&
-                t == REG_BINARY && n == sizeof(old))
+            if ((key.Query(L"UserShadersV1", &t, reinterpret_cast<BYTE*>(&old), &n) == ERROR_SUCCESS) &&
+                (t == REG_BINARY) && (n == sizeof(old)))
             {
                 UserShaderSettings migrated;
-                for (int i = 0; i < legacyCount; i++)
-                    migrated.shaders[i] = old.shaders[i + 1];
-                uint32_t seen = 0;
-                int count = 0;
-                bool valid = true;
-                for (int id : old.order)
+                for (int i{0}; i < legacyCount; ++i)
                 {
-                    if (id < 0 || id >= 22 || (seen & (1u << id)))
+                    migrated.shaders[i] = old.shaders[i + 1U];
+                }
+                std::uint32_t seen{0U};
+                int count{0};
+                bool valid{true};
+                for (const int id : old.order)
+                {
+                    if ((id < 0) || (id >= 22) || (seen & (1U << id)))
                     {
                         valid = false;
                         break;
                     }
-                    seen |= 1u << id;
+                    seen |= 1U << id;
                     if (id)
+                    {
                         migrated.order[count++] = id - 1;
+                    }
                 }
                 CompleteShaderOrder(migrated.order, count);
-                if (valid && count == legacyCount && ValidUserShaders(migrated))
+                if (valid && (count == legacyCount) && ValidUserShaders(migrated))
+                {
                     settings.userShaders = migrated;
+                }
             }
         }
     }
-    if (const int old = CustomShaders::OldSsimAntiringId(); old >= 0)
+    if (const int old{CustomShaders::OldSsimAntiringId()}; old >= 0)
     {
-        const ShaderConfig was = settings.userShaders.shaders[old];
+        const ShaderConfig was{settings.userShaders.shaders[old]};
         FoldSsimAntiringVariant(settings.userShaders, old, was);
     }
     {
-        DWORD t = 0, n = sizeof(TonalSettings);
+        DWORD t{0U}, n{sizeof(TonalSettings)};
         TonalSettings saved;
-        if (key.Query(L"HdrTonalV1", &t, reinterpret_cast<BYTE*>(&saved), &n) == ERROR_SUCCESS && t == REG_BINARY &&
-            n == sizeof(saved) && ValidTonal(saved))
+        if ((key.Query(L"HdrTonalV1", &t, reinterpret_cast<BYTE*>(&saved), &n) == ERROR_SUCCESS) && (t == REG_BINARY) &&
+            (n == sizeof(saved)) && ValidTonal(saved))
+        {
             settings.tonal = saved;
+        }
     }
     {
-        DWORD t = 0, n = sizeof(ColorMappingSettings);
+        DWORD t{0U}, n{sizeof(ColorMappingSettings)};
         ColorMappingSettings saved;
-        if (key.Query(L"ColorMappingV1", &t, reinterpret_cast<BYTE*>(&saved), &n) == ERROR_SUCCESS && t == REG_BINARY &&
-            n == sizeof(saved) && ValidMappingOverrides(saved))
+        if ((key.Query(L"ColorMappingV1", &t, reinterpret_cast<BYTE*>(&saved), &n) == ERROR_SUCCESS) &&
+            (t == REG_BINARY) && (n == sizeof(saved)) && ValidMappingOverrides(saved))
+        {
             settings.colorMapping = saved;
+        }
     }
     {
-        DWORD type = 0, size = sizeof(RendererExtras);
+        DWORD type{0U}, size{sizeof(RendererExtras)};
         RendererExtras saved;
-        if (key.Query(L"RendererExtrasV1", &type, reinterpret_cast<BYTE*>(&saved), &size) == ERROR_SUCCESS &&
-            type == REG_BINARY && size == sizeof(saved) && ValidExtras(saved))
+        if ((key.Query(L"RendererExtrasV1", &type, reinterpret_cast<BYTE*>(&saved), &size) == ERROR_SUCCESS) &&
+            (type == REG_BINARY) && (size == sizeof(saved)) && ValidExtras(saved))
+        {
             settings.extras = saved;
+        }
     }
     {
-        DWORD t = 0, n = sizeof(BlackBarSettings);
+        DWORD t{0U}, n{sizeof(BlackBarSettings)};
         BlackBarSettings saved;
-        if (key.Query(L"BlackBarsV1", &t, reinterpret_cast<BYTE*>(&saved), &n) == ERROR_SUCCESS && t == REG_BINARY &&
-            (n == sizeof(saved) || n == offsetof(BlackBarSettings, dynamic)) && ValidBlackBars(saved))
+        if ((key.Query(L"BlackBarsV1", &t, reinterpret_cast<BYTE*>(&saved), &n) == ERROR_SUCCESS) &&
+            (t == REG_BINARY) && ((n == sizeof(saved)) || (n == offsetof(BlackBarSettings, dynamic))) &&
+            ValidBlackBars(saved))
+        {
             settings.blackBars = saved;
+        }
     }
     Float(key, L"Hue", settings.hue);
     Float(key, L"Temperature", settings.temperature);
@@ -370,10 +427,12 @@ PlaceboSettings LoadSettings(const std::wstring& display)
     String(key, L"DisplayModes", settings.displayModes);
     Float(key, L"DisplayModeDelay", settings.displayModeDelay);
     {
-        DWORD toggle = 0, type = 0, bytes = 4;
-        if (key.Query(L"WindowsHdrToggle", &type, reinterpret_cast<BYTE*>(&toggle), &bytes) == ERROR_SUCCESS &&
-            type == REG_DWORD && bytes == 4 && toggle <= 4)
+        DWORD toggle{0U}, type{0U}, bytes{4U};
+        if ((key.Query(L"WindowsHdrToggle", &type, reinterpret_cast<BYTE*>(&toggle), &bytes) == ERROR_SUCCESS) &&
+            (type == REG_DWORD) && (bytes == 4U) && (toggle <= 4U))
+        {
             settings.windowsHdrToggle = static_cast<int>(toggle);
+        }
     }
     Float(key, L"SharpenStrength", settings.sharpenStrength);
     Float(key, L"MotionThreshold", settings.motionThreshold);
@@ -403,10 +462,12 @@ PlaceboSettings LoadSettings(const std::wstring& display)
     Bool(key, L"HDRLUTEnabled", settings.hdrLutEnabled);
     Path(key, L"HDRLUTPath", settings.hdrLutPath);
     {
-        DWORD saved = 0, type = 0, bytes = 4;
-        if (key.Query(L"Deband", &type, reinterpret_cast<BYTE*>(&saved), &bytes) == ERROR_SUCCESS &&
-            type == REG_DWORD && bytes == 4 && (saved <= 1 || saved == 0xffffffff))
-            settings.deband = saved == 0xffffffff ? FALSE : static_cast<BOOL>(saved);
+        DWORD saved{0U}, type{0U}, bytes{4U};
+        if ((key.Query(L"Deband", &type, reinterpret_cast<BYTE*>(&saved), &bytes) == ERROR_SUCCESS) &&
+            (type == REG_DWORD) && (bytes == 4U) && ((saved <= 1U) || (saved == 0xffffffffU)))
+        {
+            settings.deband = saved == 0xffffffffU ? FALSE : static_cast<BOOL>(saved);
+        }
     }
     Bool(key, L"HDRPassthrough", settings.hdrPassthrough);
     Bool(key, L"AutoHDR", settings.autoHdr);
@@ -414,257 +475,394 @@ PlaceboSettings LoadSettings(const std::wstring& display)
     String(key, L"Upscaler", settings.upscaler);
     String(key, L"Downscaler", settings.downscaler);
     {
-        DWORD mode = 0, type = 0, bytes = 4;
-        const auto result = key.Query(L"HDRMode", &type, reinterpret_cast<BYTE*>(&mode), &bytes);
-        if (result == ERROR_SUCCESS && type == REG_DWORD && bytes == 4 && mode <= 3)
+        DWORD mode{0U}, type{0U}, bytes{4U};
+        const auto result{key.Query(L"HDRMode", &type, reinterpret_cast<BYTE*>(&mode), &bytes)};
+        if ((result == ERROR_SUCCESS) && (type == REG_DWORD) && (bytes == 4U) && (mode <= 3U))
+        {
             settings.hdrMode = static_cast<int>(mode);
+        }
         else if (result == ERROR_FILE_NOT_FOUND)
+        {
             settings.hdrMode = settings.hdrPassthrough ? 1 : 2;
+        }
     }
-    DWORD type = 0, size = 4, value = 1;
-    if (key.Query(L"Deinterlacing", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS &&
-        type == REG_DWORD && size == 4 && value <= 2)
+    DWORD type{0U}, size{4U}, value{1U};
+    if ((key.Query(L"Deinterlacing", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U) && (value <= 2U))
+    {
         settings.deinterlacing = static_cast<int>(value);
+    }
     size = 4;
-    value = 0;
-    if (key.Query(L"FieldOverride", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS &&
-        type == REG_DWORD && size == 4 && value <= 2)
+    value = 0U;
+    if ((key.Query(L"FieldOverride", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U) && (value <= 2U))
+    {
         settings.fieldOverride = static_cast<int>(value);
+    }
     size = 4;
-    value = 0;
-    if (key.Query(L"ToneMapping", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS &&
-        type == REG_DWORD && size == 4 && value < std::size(ToneChoices))
+    value = 0U;
+    if ((key.Query(L"ToneMapping", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U) && (value < std::size(ToneChoices)))
+    {
         settings.toneMapping = static_cast<int>(value);
+    }
     size = 4;
-    value = 1;
-    if (key.Query(L"DebandIterations", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS &&
-        type == REG_DWORD && size == 4 && (value <= 16 || value == 0xffffffff))
+    value = 1U;
+    if ((key.Query(L"DebandIterations", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U) && ((value <= 16U) || (value == 0xffffffffU)))
+    {
         settings.debandIterations = static_cast<int>(value);
+    }
     size = 4;
-    value = 0;
-    if (key.Query(L"DitherMethod", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS &&
-        type == REG_DWORD && size == 4 && value < std::size(DitherChoices))
+    value = 0U;
+    if ((key.Query(L"DitherMethod", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U) && (value < std::size(DitherChoices)))
+    {
         settings.ditherMethod = static_cast<int>(value);
+    }
     size = 4;
-    value = 0;
-    if (key.Query(L"ChromaScaler", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS &&
-        type == REG_DWORD && size == 4 && value <= std::size(ScalerChoices))
+    value = 0U;
+    if ((key.Query(L"ChromaScaler", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U) && (value <= std::size(ScalerChoices)))
+    {
         settings.chromaScaler = static_cast<int>(value);
+    }
     size = 4;
-    value = 0;
-    if (key.Query(L"ImagePosition", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS &&
-        type == REG_DWORD && size == 4 && value <= 2)
+    value = 0U;
+    if ((key.Query(L"ImagePosition", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U) && (value <= 2U))
+    {
         settings.imagePosition = static_cast<int>(value);
+    }
     size = 4;
-    value = 0;
-    if (key.Query(L"PresentAhead", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS &&
-        type == REG_DWORD && size == 4 && value <= 4)
+    value = 0U;
+    if ((key.Query(L"PresentAhead", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U) && (value <= 4U))
+    {
         settings.presentAhead = static_cast<int>(value);
+    }
     size = 4;
-    value = 0;
-    if (key.Query(L"CpuQueue", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS && type == REG_DWORD &&
-        size == 4 && value >= 1 && value <= 32)
+    value = 0U;
+    if ((key.Query(L"CpuQueue", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U) && (value >= 1U) && (value <= 32U))
+    {
         settings.cpuQueue = static_cast<int>(value);
+    }
     size = 4;
-    value = 0;
-    if (key.Query(L"GpuQueue", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS && type == REG_DWORD &&
-        size == 4 && value >= 2 && value <= 16)
+    value = 0U;
+    if ((key.Query(L"GpuQueue", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U) && (value >= 2U) && (value <= 16U))
+    {
         settings.gpuQueue = static_cast<int>(value);
+    }
     size = 4;
-    value = 0;
-    if (key.Query(L"DisplayGammaCurve", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS &&
-        type == REG_DWORD && size == 4 && (value <= 1 || ValidGammaCurve(static_cast<int>(value))))
+    value = 0U;
+    if ((key.Query(L"DisplayGammaCurve", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U) && ((value <= 1U) || (ValidGammaCurve(static_cast<int>(value)))))
+    {
         settings.displayGammaCurve = static_cast<int>(value);
+    }
     else
     {
         // Earlier nightlies stored an index: auto, 2.2, 2.4, 2.6, BT.1886.
-        static constexpr int Legacy[] = {0, 220, 240, 260, 1};
+        static constexpr std::array Legacy{0, 220, 240, 260, 1};
         size = 4;
-        value = 0;
-        if (key.Query(L"DisplayGamma", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS &&
-            type == REG_DWORD && size == 4 && value < std::size(Legacy))
+        value = 0U;
+        if ((key.Query(L"DisplayGamma", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+            (type == REG_DWORD) && (size == 4U) && (value < Legacy.size()))
+        {
             settings.displayGammaCurve = Legacy[value];
+        }
     }
     size = 4;
-    value = 0;
-    if (key.Query(L"DisplayContrast", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS &&
-        type == REG_DWORD && size == 4 && value <= 1000000)
+    value = 0U;
+    if ((key.Query(L"DisplayContrast", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U) && (value <= 1000000U))
+    {
         settings.displayContrast = static_cast<int>(value);
+    }
     size = 4;
-    value = 0;
-    if (key.Query(L"DisplayPrimaries", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS &&
-        type == REG_DWORD && size == 4 && value <= 5)
+    value = 0U;
+    if ((key.Query(L"DisplayPrimaries", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U) && (value <= 5U))
+    {
         settings.displayPrimaries = static_cast<int>(value);
+    }
     size = 4;
-    value = 0;
-    if (key.Query(L"SdrGammaCurve", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS &&
-        type == REG_DWORD && size == 4 && (value == 0 || ValidGammaCurve(static_cast<int>(value))))
+    value = 0U;
+    if ((key.Query(L"SdrGammaCurve", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U) && ((value == 0U) || (ValidGammaCurve(static_cast<int>(value)))))
+    {
         settings.sdrGammaCurve = static_cast<int>(value);
+    }
     else
     {
         // Earlier nightlies stored an index: off, 1.8, 2.0, 2.2, 2.4, 2.6, 2.8.
-        static constexpr int Legacy[] = {0, 180, 200, 220, 240, 260, 280};
+        static constexpr std::array Legacy{0, 180, 200, 220, 240, 260, 280};
         size = 4;
-        value = 0;
-        if (key.Query(L"SdrGamma", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS &&
-            type == REG_DWORD && size == 4 && value < std::size(Legacy))
+        value = 0U;
+        if ((key.Query(L"SdrGamma", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+            (type == REG_DWORD) && (size == 4U) && (value < Legacy.size()))
+        {
             settings.sdrGammaCurve = Legacy[value];
+        }
     }
     size = 4;
-    value = 0;
-    if (key.Query(L"HdrSdrGammaCurve", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS &&
-        type == REG_DWORD && size == 4 && (value <= 1 || ValidGammaCurve(static_cast<int>(value))))
+    value = 0U;
+    if ((key.Query(L"HdrSdrGammaCurve", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U) && ((value <= 1U) || (ValidGammaCurve(static_cast<int>(value)))))
+    {
         settings.hdrSdrGammaCurve = static_cast<int>(value);
+    }
     size = 4;
-    value = 0;
-    if (key.Query(L"OutputFormat", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS &&
-        type == REG_DWORD && size == 4 && value < std::size(OutputChoices))
+    value = 0U;
+    if ((key.Query(L"OutputFormat", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U) && (value < std::size(OutputChoices)))
+    {
         settings.outputFormat = static_cast<int>(value);
+    }
     size = 4;
-    value = 0;
-    if (key.Query(L"GamutMapping", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS &&
-        type == REG_DWORD && size == 4 && value < std::size(GamutChoices))
+    value = 0U;
+    if ((key.Query(L"GamutMapping", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U) && (value < std::size(GamutChoices)))
+    {
         settings.gamutMapping = static_cast<int>(value);
+    }
     size = 4;
-    value = 0;
-    if (key.Query(L"OutputLevels", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS &&
-        type == REG_DWORD && size == 4 && value <= 2)
+    value = 0U;
+    if ((key.Query(L"OutputLevels", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U) && (value <= 2U))
+    {
         settings.outputLevels = static_cast<int>(value);
+    }
     size = 4;
-    value = 0;
-    if (key.Query(L"DisplayDepth", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS &&
-        type == REG_DWORD && size == 4)
-        for (int depth : DisplayDepths)
+    value = 0U;
+    if ((key.Query(L"DisplayDepth", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U))
+    {
+        for (const int depth : DisplayDepths)
+        {
             if (value == static_cast<DWORD>(depth))
+            {
                 settings.displayDepth = depth;
+            }
+        }
+    }
     size = 4;
-    value = 0;
-    if (key.Query(L"MeasuredQuality", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS &&
-        type == REG_DWORD && size == 4 && value <= 258)
+    value = 0U;
+    if ((key.Query(L"MeasuredQuality", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U) && (value <= 258U))
+    {
         settings.measuredQuality = static_cast<int>(value);
+    }
     size = 4;
-    value = 0;
-    if (key.Query(L"QualityStamp", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS &&
-        type == REG_DWORD && size == 4)
+    value = 0U;
+    if ((key.Query(L"QualityStamp", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U))
+    {
         settings.qualityStamp = value;
+    }
     size = 4;
-    value = 0;
-    if (key.Query(L"ICCIntent", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS && type == REG_DWORD &&
-        size == 4 && value <= 1)
+    value = 0U;
+    if ((key.Query(L"ICCIntent", &type, reinterpret_cast<BYTE*>(&value), &size) == ERROR_SUCCESS) &&
+        (type == REG_DWORD) && (size == 4U) && (value <= 1U))
+    {
         settings.iccIntent = static_cast<int>(value);
+    }
     LoadScaling(key, settings);
     // An incomplete saved color path must not reset unrelated choices (AutoHDR).
     if (settings.iccEnabled && !settings.iccPath[0])
+    {
         settings.iccEnabled = FALSE;
+    }
     if (settings.lutEnabled && !settings.lutPath[0])
+    {
         settings.lutEnabled = FALSE;
+    }
     if (settings.hdrLutEnabled && !settings.hdrLutPath[0])
+    {
         settings.hdrLutEnabled = FALSE;
+    }
     NormalizeLegacyHdrSettings(settings);
     if (FAILED(ValidateSettings(settings)))
+    {
         return Salvage(settings);
+    }
     return settings;
 }
 
-HRESULT ValidateSettings(const PlaceboSettings& s)
+[[nodiscard]] HRESULT ValidateSettings(const PlaceboSettings& s)
 {
-    if (s.displayProfile[64] || (s.displayProfile[0] && !DisplayProfiles::ValidId(s.displayProfile)))
+    if (s.displayProfile[64U] || (s.displayProfile[0U] && !DisplayProfiles::ValidId(s.displayProfile.data())))
+    {
         return E_INVALIDARG;
+    }
     if (!ValidTonal(s.tonal))
+    {
         return E_INVALIDARG;
+    }
     if (!ValidUserShaders(s.userShaders))
+    {
         return E_INVALIDARG;
-    if (!ValidBlackBars(s.blackBars) || s.imagePosition < 0 || s.imagePosition > 2)
+    }
+    if (!ValidBlackBars(s.blackBars) || (s.imagePosition < 0) || (s.imagePosition > 2))
+    {
         return E_INVALIDARG;
+    }
     if (!ValidExtras(s.extras))
+    {
         return E_INVALIDARG;
+    }
     if (!ValidCombinedMapping(s))
+    {
         return E_INVALIDARG;
-    if (s.hdrMode < 1 || s.hdrMode > 3 || s.windowsHdrToggle < 0 || s.windowsHdrToggle > 4)
+    }
+    if ((s.hdrMode < 1) || (s.hdrMode > 3) || (s.windowsHdrToggle < 0) || (s.windowsHdrToggle > 4))
+    {
         return E_INVALIDARG;
+    }
     if (!ValidScaling(s.scaling))
+    {
         return E_INVALIDARG;
-    if (s.presentAhead < 0 || s.presentAhead > 4)
+    }
+    if ((s.presentAhead < 0) || (s.presentAhead > 4))
+    {
         return E_INVALIDARG;
-    if (s.cpuQueue < 1 || s.cpuQueue > 32 || s.gpuQueue < 2 || s.gpuQueue > 16)
+    }
+    if ((s.cpuQueue < 1) || (s.cpuQueue > 32) || (s.gpuQueue < 2) || (s.gpuQueue > 16))
+    {
         return E_INVALIDARG;
-    if ((s.displayGammaCurve != 0 && s.displayGammaCurve != 1 && !ValidGammaCurve(s.displayGammaCurve)) ||
-        (s.sdrGammaCurve != 0 && !ValidGammaCurve(s.sdrGammaCurve)) ||
-        (s.hdrSdrGammaCurve != 0 && s.hdrSdrGammaCurve != 1 && !ValidGammaCurve(s.hdrSdrGammaCurve)) ||
-        s.displayContrast < 0 || s.displayContrast > 1000000 || s.displayPrimaries < 0 || s.displayPrimaries > 5)
+    }
+    if (((s.displayGammaCurve != 0) && (s.displayGammaCurve != 1) && !ValidGammaCurve(s.displayGammaCurve)) ||
+        ((s.sdrGammaCurve != 0) && !ValidGammaCurve(s.sdrGammaCurve)) ||
+        ((s.hdrSdrGammaCurve != 0) && (s.hdrSdrGammaCurve != 1) && !ValidGammaCurve(s.hdrSdrGammaCurve)) ||
+        (s.displayContrast < 0) || (s.displayContrast > 1000000) || (s.displayPrimaries < 0) ||
+        (s.displayPrimaries > 5))
+    {
         return E_INVALIDARG;
-    if ((s.imageAnalysis != FALSE && s.imageAnalysis != TRUE) ||
-        (s.statisticsOverTopBar != FALSE && s.statisticsOverTopBar != TRUE) ||
-        (s.statisticsOverBottomBar != FALSE && s.statisticsOverBottomBar != TRUE) ||
-        (s.linearDownscaling != FALSE && s.linearDownscaling != TRUE))
+    }
+    if (((s.imageAnalysis != FALSE) && (s.imageAnalysis != TRUE)) ||
+        ((s.statisticsOverTopBar != FALSE) && (s.statisticsOverTopBar != TRUE)) ||
+        ((s.statisticsOverBottomBar != FALSE) && (s.statisticsOverBottomBar != TRUE)) ||
+        ((s.linearDownscaling != FALSE) && (s.linearDownscaling != TRUE)))
+    {
         return E_INVALIDARG;
-    if ((s.rtxSuperResolution != FALSE && s.rtxSuperResolution != TRUE) || (s.rtxHdr != FALSE && s.rtxHdr != TRUE))
+    }
+    if (((s.rtxSuperResolution != FALSE) && (s.rtxSuperResolution != TRUE)) ||
+        ((s.rtxHdr != FALSE) && (s.rtxHdr != TRUE)))
+    {
         return E_INVALIDARG;
-    if ((s.useDolbyVision != FALSE && s.useDolbyVision != TRUE) || (s.useHdr10Plus != FALSE && s.useHdr10Plus != TRUE))
+    }
+    if (((s.useDolbyVision != FALSE) && (s.useDolbyVision != TRUE)) ||
+        ((s.useHdr10Plus != FALSE) && (s.useHdr10Plus != TRUE)))
+    {
         return E_INVALIDARG;
+    }
     std::vector<DisplayModes::Mode> modes;
-    if ((s.displayModeSwitch != FALSE && s.displayModeSwitch != TRUE) || wcsnlen_s(s.displayModes, 256) >= 256 ||
-        !DisplayModes::Parse(s.displayModes, modes) || !std::isfinite(s.displayModeDelay) || s.displayModeDelay < 0 ||
-        s.displayModeDelay > 10)
+    if (((s.displayModeSwitch != FALSE) && (s.displayModeSwitch != TRUE)) ||
+        (wcsnlen_s(s.displayModes.data(), 256U) >= 256U) || !DisplayModes::Parse(s.displayModes.data(), modes) ||
+        !std::isfinite(s.displayModeDelay) || (s.displayModeDelay < 0.f) || (s.displayModeDelay > 10.f))
+    {
         return E_INVALIDARG;
+    }
     if (!ValidHdrTuning(s))
+    {
         return E_INVALIDARG;
-    auto range = [](float value, float low, float high)
-    { return std::isfinite(value) && value >= low && value <= high; };
-    if (!range(s.peakSmoothing, 0, 1000) || !range(s.sceneLow, 0, 100) || !range(s.sceneHigh, 0, 100) ||
-        (s.sceneLow > 0 && s.sceneHigh > 0 && s.sceneLow > s.sceneHigh) || !range(s.peakPercentile, 0, 100) ||
-        !range(s.contrastRecovery, 0, 2) || !range(s.contrastSmoothness, 1, 32) || s.gamutMapping < 0 ||
-        s.gamutMapping >= static_cast<int>(std::size(GamutChoices)))
+    }
+    const auto range{[](const float value, const float low, const float high)
+                     { return std::isfinite(value) && (value >= low) && (value <= high); }};
+    if (!range(s.peakSmoothing, 0.f, 1000.f) || !range(s.sceneLow, 0.f, 100.f) || !range(s.sceneHigh, 0.f, 100.f) ||
+        ((s.sceneLow > 0.f) && (s.sceneHigh > 0.f) && (s.sceneLow > s.sceneHigh)) ||
+        !range(s.peakPercentile, 0.f, 100.f) || !range(s.contrastRecovery, 0.f, 2.f) ||
+        !range(s.contrastSmoothness, 1.f, 32.f) || (s.gamutMapping < 0) ||
+        (s.gamutMapping >= static_cast<int>(std::size(GamutChoices))))
+    {
         return E_INVALIDARG;
-    if (!range(s.sharpenStrength, 0, 2) || !range(s.motionThreshold, 0, .5f))
+    }
+    if (!range(s.sharpenStrength, 0.f, 2.f) || !range(s.motionThreshold, 0.f, .5f))
+    {
         return E_INVALIDARG;
-    if (s.deinterlacing < 0 || s.deinterlacing > 2)
+    }
+    if ((s.deinterlacing < 0) || (s.deinterlacing > 2))
+    {
         return E_INVALIDARG;
-    if (s.measuredQuality < 0 || s.measuredQuality > 258 || (s.measuredQuality > 0 && s.measuredQuality < 128))
+    }
+    if ((s.measuredQuality < 0) || (s.measuredQuality > 258) || ((s.measuredQuality > 0) && (s.measuredQuality < 128)))
+    {
         return E_INVALIDARG;
-    if (s.fieldOverride < 0 || s.fieldOverride > 2)
+    }
+    if ((s.fieldOverride < 0) || (s.fieldOverride > 2))
+    {
         return E_INVALIDARG;
-    if (s.chromaScaler < 0 || s.chromaScaler > static_cast<int>(std::size(ScalerChoices)))
+    }
+    if ((s.chromaScaler < 0) || (s.chromaScaler > static_cast<int>(std::size(ScalerChoices))))
+    {
         return E_INVALIDARG;
-    if (s.outputLevels < 0 || s.outputLevels > 2 ||
-        std::find(std::begin(DisplayDepths), std::end(DisplayDepths), s.displayDepth) == std::end(DisplayDepths))
+    }
+    if ((s.outputLevels < 0) || (s.outputLevels > 2) ||
+        (std::find(std::begin(DisplayDepths), std::end(DisplayDepths), s.displayDepth) == std::end(DisplayDepths)))
+    {
         return E_INVALIDARG;
-    if (s.outputFormat < 0 || s.outputFormat >= static_cast<int>(std::size(OutputChoices)))
+    }
+    if ((s.outputFormat < 0) || (s.outputFormat >= static_cast<int>(std::size(OutputChoices))))
+    {
         return E_INVALIDARG;
-    if (s.iccIntent < 0 || s.iccIntent > 1 || wcsnlen_s(s.iccPath, 1024) >= 1024 ||
-        wcsnlen_s(s.lutPath, 1024) >= 1024 || (s.iccEnabled && !s.iccPath[0]) || (s.lutEnabled && !s.lutPath[0]) ||
-        s.lutFromFolder < 0 || s.lutFromFolder > 1 || wcsnlen_s(s.hdrLutPath, 1024) >= 1024 ||
-        (s.hdrLutEnabled != FALSE && s.hdrLutEnabled != TRUE) || (s.hdrLutEnabled && !s.hdrLutPath[0]))
+    }
+    if ((s.iccIntent < 0) || (s.iccIntent > 1) || (wcsnlen_s(s.iccPath.data(), 1024U) >= 1024U) ||
+        (wcsnlen_s(s.lutPath.data(), 1024U) >= 1024U) || (s.iccEnabled && !s.iccPath[0U]) ||
+        (s.lutEnabled && !s.lutPath[0U]) || (s.lutFromFolder < 0) || (s.lutFromFolder > 1) ||
+        (wcsnlen_s(s.hdrLutPath.data(), 1024U) >= 1024U) || ((s.hdrLutEnabled != FALSE) && (s.hdrLutEnabled != TRUE)) ||
+        (s.hdrLutEnabled && !s.hdrLutPath[0U]))
+    {
         return E_INVALIDARG;
-    if (s.toneMapping < 0 || s.toneMapping >= static_cast<int>(std::size(ToneChoices)))
+    }
+    if ((s.toneMapping < 0) || (s.toneMapping >= static_cast<int>(std::size(ToneChoices))))
+    {
         return E_INVALIDARG;
-    if (s.deband < 0 || s.deband > 1 || s.debandIterations < -1 || s.debandIterations > 16 || s.ditherMethod < 0 ||
-        s.ditherMethod >= static_cast<int>(std::size(DitherChoices)) ||
-        (s.debandThreshold != -1 && !range(s.debandThreshold, 0, 1000)) ||
-        (s.debandRadius != -1 && !range(s.debandRadius, 0, 1000)) ||
-        (s.debandGrain != -1 && !range(s.debandGrain, 0, 1000)))
+    }
+    if ((s.deband < 0) || (s.deband > 1) || (s.debandIterations < -1) || (s.debandIterations > 16) ||
+        (s.ditherMethod < 0) || (s.ditherMethod >= static_cast<int>(std::size(DitherChoices))) ||
+        ((s.debandThreshold != -1) && !range(s.debandThreshold, 0, 1000)) ||
+        ((s.debandRadius != -1) && !range(s.debandRadius, 0, 1000)) ||
+        ((s.debandGrain != -1) && !range(s.debandGrain, 0, 1000)))
+    {
         return E_INVALIDARG;
-    if ((s.hdrNits != 0 && !range(s.hdrNits, 80, 10000)) || !range(s.antiringing, 0, 1))
+    }
+    if (((s.hdrNits != 0U) && !range(s.hdrNits, 80U, 10000U)) || !range(s.antiringing, 0U, 1U))
+    {
         return E_INVALIDARG;
-    for (float width : {s.upscalerBlur, s.downscalerBlur})
-        if (width != 0 && !range(width, .5f, 2))
+    }
+    for (const float width : {s.upscalerBlur, s.downscalerBlur})
+    {
+        if ((width != 0) && !range(width, .5f, 2))
+        {
             return E_INVALIDARG;
+        }
+    }
     if (!range(s.hue, -3.141593f, 3.141593f) || !range(s.temperature, -1.143f, 5.286f) ||
         !range(s.saturation, 0, 100) || !range(s.contrast, 0, 100) || !range(s.brightness, -1, 1) ||
-        !range(s.gamma, 0, 100) || !range(s.sdrNits, 40, 1000))
-        return E_INVALIDARG;
-    for (const auto* name : {s.upscaler, s.downscaler})
+        !range(s.gamma, 0U, 100U) || !range(s.sdrNits, 40U, 1000U))
     {
-        if (!name[0] || wcsnlen_s(name, 64) >= 64)
+        return E_INVALIDARG;
+    }
+    for (const auto* name : {s.upscaler.data(), s.downscaler.data()})
+    {
+        if (!name[0] || (wcsnlen_s(name, 64) >= 64))
+        {
             return E_INVALIDARG;
-        for (size_t i = 0; name[i]; i++)
-            if (name[i] > 127)
+        }
+        for (std::size_t i{0U}; name[i]; ++i)
+        {
+            if (name[i] > 127U)
+            {
                 return E_INVALIDARG;
+            }
+        }
     }
     return S_OK;
 }
 
-RenderSettings BackendSettings(const PlaceboSettings& s)
+[[nodiscard]] RenderSettings BackendSettings(const PlaceboSettings& s)
 {
     RenderSettings out;
     out.tonal = s.tonal;
@@ -723,12 +921,12 @@ RenderSettings BackendSettings(const PlaceboSettings& s)
     out.iccEnabled = !!s.iccEnabled;
     out.lutEnabled = !!s.lutEnabled;
     out.iccIntent = s.iccIntent;
-    out.iccPath = s.iccPath;
-    out.lutPath = s.lutPath;
+    out.iccPath = s.iccPath.data();
+    out.lutPath = s.lutPath.data();
     out.hdrLutEnabled = !!s.hdrLutEnabled;
-    out.hdrLutPath = s.hdrLutPath;
+    out.hdrLutPath = s.hdrLutPath.data();
     out.outputFormat = s.outputFormat;
-    out.chromaUpscaler = s.chromaScaler ? ScalerChoices[s.chromaScaler - 1].name : "auto";
+    out.chromaUpscaler = s.chromaScaler ? ScalerChoices[s.chromaScaler - 1U].name : "auto";
     out.saturation = s.saturation;
     out.contrast = s.contrast;
     out.brightness = s.brightness;
@@ -739,8 +937,8 @@ RenderSettings BackendSettings(const PlaceboSettings& s)
     out.upscalerBlur = s.upscalerBlur;
     out.downscalerBlur = s.downscalerBlur;
     out.toneMapping = ToneChoices[s.toneMapping].name;
-    const auto& debandDefaults =
-        pl_render_default_params.deband_params ? *pl_render_default_params.deband_params : pl_deband_default_params;
+    const auto& debandDefaults{pl_render_default_params.deband_params ? *pl_render_default_params.deband_params
+                                                                      : pl_deband_default_params};
     out.deband = !!s.deband;
     out.debandIterations = s.debandIterations < 0 ? debandDefaults.iterations : s.debandIterations;
     out.debandThreshold = s.debandThreshold < 0 ? debandDefaults.threshold : s.debandThreshold;
@@ -748,15 +946,19 @@ RenderSettings BackendSettings(const PlaceboSettings& s)
     out.debandGrain = s.debandGrain < 0 ? debandDefaults.grain : s.debandGrain;
     out.ditherMethod = s.ditherMethod;
     out.ditherTemporal = !!s.ditherTemporal;
-    out.hdrPassthrough = s.hdrMode != 2;
+    out.hdrPassthrough = s.hdrMode != 2U;
     out.autoHdr = false; // Legacy field retained only for INI/COM compatibility.
     out.clippingProtection = !!s.clippingProtection;
     out.upscaler.clear();
     out.downscaler.clear();
-    for (const auto* p = s.upscaler; *p; p++)
+    for (auto* p{s.upscaler.data()}; *p; ++p)
+    {
         out.upscaler += static_cast<char>(*p);
-    for (const auto* p = s.downscaler; *p; p++)
+    }
+    for (auto* p{s.downscaler.data()}; *p; ++p)
+    {
         out.downscaler += static_cast<char>(*p);
+    }
     return out;
 }
 
@@ -770,150 +972,165 @@ namespace
 struct WrittenSettings
 {
     PlaceboSettings values;
-    ULONGLONG at = 0;
-    unsigned deleted = 0, generation = 0;
+    ULONGLONG at{0U};
+    unsigned deleted{0U}, generation{0U};
 };
 
 std::mutex writtenLock;
 std::vector<std::pair<std::wstring, WrittenSettings>> written;
 } // namespace
 
-static HRESULT WriteSettings(const PlaceboSettings& s)
+[[nodiscard]] static HRESULT WriteSettings(const PlaceboSettings& s)
 {
-    HRESULT valid = ValidateSettings(s);
+    const HRESULT valid{ValidateSettings(s)};
     if (FAILED(valid))
+    {
         return valid;
+    }
     // One write of the settings file; taken before writtenLock, as everywhere.
     SettingsStore::Batch batch;
     // A settings file changed or deleted outside this process.
-    const auto generation = SettingsStore::Sync();
+    const auto generation{SettingsStore::Sync()};
     std::lock_guard writing(writtenLock);
-    const auto now = GetTickCount64();
+    const auto now{::GetTickCount64()};
     // By registry key, not profile name: the same profile under another
     // settings root (tests, a moved root) is a different place to write.
-    const auto path = Key(s.displayProfile);
-    auto entry = std::find_if(written.begin(), written.end(), [&](const auto& w) { return w.first == path; });
-    const PlaceboSettings* before = nullptr;
-    if (entry != written.end() && now - entry->second.at < 2000 &&
-        entry->second.deleted == DisplayProfiles::KeysDeleted.load() && entry->second.generation == generation)
-        before = &entry->second.values;
-    SettingsStore::Key key;
-    bool opened = false;
-    LONG result = ERROR_SUCCESS;
-    auto save = [&](const wchar_t* name, DWORD type, const void* data, DWORD bytes)
+    const auto path{Key(s.displayProfile.data())};
+    auto entry{std::find_if(written.begin(), written.end(), [&](auto& w) { return w.first == path; })};
+    const PlaceboSettings* before{nullptr};
+    if ((entry != written.end()) && (now - entry->second.at < 2000U) &&
+        (entry->second.deleted == DisplayProfiles::KeysDeleted.load()) && (entry->second.generation == generation))
     {
-        if (result)
-            return;
-        if (before)
-        {
-            // Every value lies inside the settings; compare it at the same place.
-            const auto offset = static_cast<const BYTE*>(data) - reinterpret_cast<const BYTE*>(&s);
-            if (!memcmp(reinterpret_cast<const BYTE*>(before) + offset, data, bytes))
-                return;
-        }
-        if (!opened)
-        {
-            result = SettingsStore::Create(path, key);
-            opened = !result;
-        }
-        if (!result)
-            result = key.Set(name, type, data, bytes);
-    };
+        before = &entry->second.values;
+    }
+    SettingsStore::Key key;
+    bool opened{false};
+    LONG result{ERROR_SUCCESS};
+    const auto save{[&](const wchar_t* const name, const DWORD type, const void* const data, const DWORD bytes)
+                    {
+                        if (result)
+                        {
+                            return;
+                        }
+                        if (before)
+                        {
+                            // Every value lies inside the settings; compare it at the same place.
+                            const auto offset{static_cast<const BYTE*>(data) - reinterpret_cast<const BYTE*>(&s)};
+                            if (!std::memcmp(reinterpret_cast<const BYTE*>(before) + offset, data, bytes))
+                            {
+                                return;
+                            }
+                        }
+                        if (!opened)
+                        {
+                            result = SettingsStore::Create(path, key);
+                            opened = !result;
+                        }
+                        if (!result)
+                        {
+                            result = key.Set(name, type, data, bytes);
+                        }
+                    }};
     save(L"HdrTonalV1", REG_BINARY, &s.tonal, sizeof(s.tonal));
     save(L"UserShadersV4", REG_BINARY, &s.userShaders, sizeof(s.userShaders));
     save(L"BlackBarsV1", REG_BINARY, &s.blackBars, sizeof(s.blackBars));
-    save(L"ImagePosition", REG_DWORD, &s.imagePosition, 4);
+    save(L"ImagePosition", REG_DWORD, &s.imagePosition, 4U);
     save(L"RendererExtrasV1", REG_BINARY, &s.extras, sizeof(s.extras));
     save(L"ColorMappingV1", REG_BINARY, &s.colorMapping, sizeof(s.colorMapping));
-    save(L"HDRMode", REG_DWORD, &s.hdrMode, 4);
-    save(L"AllowDelayedPeak", REG_DWORD, &s.allowDelayedPeak, 4);
-    save(L"ShaderAutoOrder", REG_DWORD, &s.shaderAutoOrder, 4);
-    save(L"Hue", REG_BINARY, &s.hue, 4);
-    save(L"Temperature", REG_BINARY, &s.temperature, 4);
-    save(L"ColorAdjustment", REG_DWORD, &s.colorAdjustment, 4);
+    save(L"HDRMode", REG_DWORD, &s.hdrMode, 4U);
+    save(L"AllowDelayedPeak", REG_DWORD, &s.allowDelayedPeak, 4U);
+    save(L"ShaderAutoOrder", REG_DWORD, &s.shaderAutoOrder, 4U);
+    save(L"Hue", REG_BINARY, &s.hue, 4U);
+    save(L"Temperature", REG_BINARY, &s.temperature, 4U);
+    save(L"ColorAdjustment", REG_DWORD, &s.colorAdjustment, 4U);
     save(L"ScalingV1", REG_BINARY, &s.scaling, sizeof(s.scaling));
-    save(L"KneeAdaptation", REG_BINARY, &s.kneeAdaptation, 4);
-    save(L"SplineContrast", REG_BINARY, &s.splineContrast, 4);
-    save(L"KneeMinimum", REG_BINARY, &s.kneeMinimum, 4);
-    save(L"KneeMaximum", REG_BINARY, &s.kneeMaximum, 4);
-    save(L"BlackCutoff", REG_BINARY, &s.blackCutoff, 4);
-    save(L"PerceptualStrength", REG_BINARY, &s.perceptualStrength, 4);
-    save(L"SoftclipKnee", REG_BINARY, &s.softclipKnee, 4);
-    save(L"ShowClipping", REG_DWORD, &s.showClipping, 4);
-    save(L"AdaptiveSharpen", REG_DWORD, &s.adaptiveSharpen, 4);
-    save(L"RtxSuperResolution", REG_DWORD, &s.rtxSuperResolution, 4);
-    save(L"RtxHdr", REG_DWORD, &s.rtxHdr, 4);
-    save(L"UseDolbyVision", REG_DWORD, &s.useDolbyVision, 4);
-    save(L"UseHdr10Plus", REG_DWORD, &s.useHdr10Plus, 4);
-    save(L"ImageAnalysis", REG_DWORD, &s.imageAnalysis, 4);
-    save(L"StatisticsOverTopBar", REG_DWORD, &s.statisticsOverTopBar, 4);
-    save(L"StatisticsOverBottomBar", REG_DWORD, &s.statisticsOverBottomBar, 4);
-    save(L"LinearDownscaling", REG_DWORD, &s.linearDownscaling, 4);
-    save(L"DisplayModeSwitch", REG_DWORD, &s.displayModeSwitch, 4);
-    save(L"DisplayModes", REG_SZ, s.displayModes, static_cast<DWORD>((wcslen(s.displayModes) + 1) * 2));
-    save(L"DisplayModeDelay", REG_BINARY, &s.displayModeDelay, 4);
-    save(L"WindowsHdrToggle", REG_DWORD, &s.windowsHdrToggle, 4);
-    save(L"SharpenStrength", REG_BINARY, &s.sharpenStrength, 4);
-    save(L"MotionThreshold", REG_BINARY, &s.motionThreshold, 4);
-    save(L"PeakDetect", REG_DWORD, &s.peakDetect, 4);
-    save(L"PeakSmoothing", REG_BINARY, &s.peakSmoothing, 4);
-    save(L"SceneLow", REG_BINARY, &s.sceneLow, 4);
-    save(L"SceneHigh", REG_BINARY, &s.sceneHigh, 4);
-    save(L"PeakPercentile", REG_BINARY, &s.peakPercentile, 4);
-    save(L"ContrastRecovery", REG_BINARY, &s.contrastRecovery, 4);
-    save(L"ContrastSmoothness", REG_BINARY, &s.contrastSmoothness, 4);
-    save(L"GamutMapping", REG_DWORD, &s.gamutMapping, 4);
-    save(L"Saturation", REG_BINARY, &s.saturation, 4);
-    save(L"Contrast", REG_BINARY, &s.contrast, 4);
-    save(L"Brightness", REG_BINARY, &s.brightness, 4);
-    save(L"Gamma", REG_BINARY, &s.gamma, 4);
-    save(L"SDRNits", REG_BINARY, &s.sdrNits, 4);
-    save(L"Deinterlacing", REG_DWORD, &s.deinterlacing, 4);
-    save(L"ToneMapping", REG_DWORD, &s.toneMapping, 4);
-    save(L"HDRNits", REG_BINARY, &s.hdrNits, 4);
-    save(L"Antiringing", REG_BINARY, &s.antiringing, 4);
-    save(L"UpscalerBlur", REG_BINARY, &s.upscalerBlur, 4);
-    save(L"DownscalerBlur", REG_BINARY, &s.downscalerBlur, 4);
-    save(L"DebandIterations", REG_DWORD, &s.debandIterations, 4);
-    save(L"DebandThreshold", REG_BINARY, &s.debandThreshold, 4);
-    save(L"DebandRadius", REG_BINARY, &s.debandRadius, 4);
-    save(L"DebandGrain", REG_BINARY, &s.debandGrain, 4);
-    save(L"DitherMethod", REG_DWORD, &s.ditherMethod, 4);
-    save(L"DitherTemporal", REG_DWORD, &s.ditherTemporal, 4);
-    save(L"ChromaScaler", REG_DWORD, &s.chromaScaler, 4);
-    save(L"OutputLevels", REG_DWORD, &s.outputLevels, 4);
-    save(L"DisplayDepth", REG_DWORD, &s.displayDepth, 4);
-    save(L"MeasuredQuality", REG_DWORD, &s.measuredQuality, 4);
-    save(L"QualityStamp", REG_DWORD, &s.qualityStamp, 4);
-    save(L"PresentAhead", REG_DWORD, &s.presentAhead, 4);
-    save(L"CpuQueue", REG_DWORD, &s.cpuQueue, 4);
-    save(L"GpuQueue", REG_DWORD, &s.gpuQueue, 4);
-    save(L"DisplayGammaCurve", REG_DWORD, &s.displayGammaCurve, 4);
-    save(L"SdrGammaCurve", REG_DWORD, &s.sdrGammaCurve, 4);
-    save(L"HdrSdrGammaCurve", REG_DWORD, &s.hdrSdrGammaCurve, 4);
-    save(L"DisplayContrast", REG_DWORD, &s.displayContrast, 4);
-    save(L"DisplayPrimaries", REG_DWORD, &s.displayPrimaries, 4);
-    save(L"OutputFormat", REG_DWORD, &s.outputFormat, 4);
-    save(L"SmoothMotion", REG_DWORD, &s.smoothMotion, 4);
-    save(L"ICCEnabled", REG_DWORD, &s.iccEnabled, 4);
-    save(L"LUTEnabled", REG_DWORD, &s.lutEnabled, 4);
-    save(L"LUTFromFolder", REG_DWORD, &s.lutFromFolder, 4);
-    save(L"ICCIntent", REG_DWORD, &s.iccIntent, 4);
-    save(L"ICCPath", REG_SZ, s.iccPath, static_cast<DWORD>((wcslen(s.iccPath) + 1) * 2));
-    save(L"LUTPath", REG_SZ, s.lutPath, static_cast<DWORD>((wcslen(s.lutPath) + 1) * 2));
-    save(L"HDRLUTEnabled", REG_DWORD, &s.hdrLutEnabled, 4);
-    save(L"HDRLUTPath", REG_SZ, s.hdrLutPath, static_cast<DWORD>((wcslen(s.hdrLutPath) + 1) * 2));
-    save(L"FieldOverride", REG_DWORD, &s.fieldOverride, 4);
-    save(L"Deband", REG_DWORD, &s.deband, 4);
-    save(L"HDRPassthrough", REG_DWORD, &s.hdrPassthrough, 4);
-    save(L"AutoHDR", REG_DWORD, &s.autoHdr, 4);
-    save(L"ClippingProtection", REG_DWORD, &s.clippingProtection, 4);
-    save(L"Upscaler", REG_SZ, s.upscaler, static_cast<DWORD>((wcslen(s.upscaler) + 1) * 2));
-    save(L"Downscaler", REG_SZ, s.downscaler, static_cast<DWORD>((wcslen(s.downscaler) + 1) * 2));
+    save(L"KneeAdaptation", REG_BINARY, &s.kneeAdaptation, 4U);
+    save(L"SplineContrast", REG_BINARY, &s.splineContrast, 4U);
+    save(L"KneeMinimum", REG_BINARY, &s.kneeMinimum, 4U);
+    save(L"KneeMaximum", REG_BINARY, &s.kneeMaximum, 4U);
+    save(L"BlackCutoff", REG_BINARY, &s.blackCutoff, 4U);
+    save(L"PerceptualStrength", REG_BINARY, &s.perceptualStrength, 4U);
+    save(L"SoftclipKnee", REG_BINARY, &s.softclipKnee, 4U);
+    save(L"ShowClipping", REG_DWORD, &s.showClipping, 4U);
+    save(L"AdaptiveSharpen", REG_DWORD, &s.adaptiveSharpen, 4U);
+    save(L"RtxSuperResolution", REG_DWORD, &s.rtxSuperResolution, 4U);
+    save(L"RtxHdr", REG_DWORD, &s.rtxHdr, 4U);
+    save(L"UseDolbyVision", REG_DWORD, &s.useDolbyVision, 4U);
+    save(L"UseHdr10Plus", REG_DWORD, &s.useHdr10Plus, 4U);
+    save(L"ImageAnalysis", REG_DWORD, &s.imageAnalysis, 4U);
+    save(L"StatisticsOverTopBar", REG_DWORD, &s.statisticsOverTopBar, 4U);
+    save(L"StatisticsOverBottomBar", REG_DWORD, &s.statisticsOverBottomBar, 4U);
+    save(L"LinearDownscaling", REG_DWORD, &s.linearDownscaling, 4U);
+    save(L"DisplayModeSwitch", REG_DWORD, &s.displayModeSwitch, 4U);
+    save(L"DisplayModes",
+         REG_SZ,
+         s.displayModes.data(),
+         static_cast<DWORD>((std::wcslen(s.displayModes.data()) + 1U) * 2U));
+    save(L"DisplayModeDelay", REG_BINARY, &s.displayModeDelay, 4U);
+    save(L"WindowsHdrToggle", REG_DWORD, &s.windowsHdrToggle, 4U);
+    save(L"SharpenStrength", REG_BINARY, &s.sharpenStrength, 4U);
+    save(L"MotionThreshold", REG_BINARY, &s.motionThreshold, 4U);
+    save(L"PeakDetect", REG_DWORD, &s.peakDetect, 4U);
+    save(L"PeakSmoothing", REG_BINARY, &s.peakSmoothing, 4U);
+    save(L"SceneLow", REG_BINARY, &s.sceneLow, 4U);
+    save(L"SceneHigh", REG_BINARY, &s.sceneHigh, 4U);
+    save(L"PeakPercentile", REG_BINARY, &s.peakPercentile, 4U);
+    save(L"ContrastRecovery", REG_BINARY, &s.contrastRecovery, 4U);
+    save(L"ContrastSmoothness", REG_BINARY, &s.contrastSmoothness, 4U);
+    save(L"GamutMapping", REG_DWORD, &s.gamutMapping, 4U);
+    save(L"Saturation", REG_BINARY, &s.saturation, 4U);
+    save(L"Contrast", REG_BINARY, &s.contrast, 4U);
+    save(L"Brightness", REG_BINARY, &s.brightness, 4U);
+    save(L"Gamma", REG_BINARY, &s.gamma, 4U);
+    save(L"SDRNits", REG_BINARY, &s.sdrNits, 4U);
+    save(L"Deinterlacing", REG_DWORD, &s.deinterlacing, 4U);
+    save(L"ToneMapping", REG_DWORD, &s.toneMapping, 4U);
+    save(L"HDRNits", REG_BINARY, &s.hdrNits, 4U);
+    save(L"Antiringing", REG_BINARY, &s.antiringing, 4U);
+    save(L"UpscalerBlur", REG_BINARY, &s.upscalerBlur, 4U);
+    save(L"DownscalerBlur", REG_BINARY, &s.downscalerBlur, 4U);
+    save(L"DebandIterations", REG_DWORD, &s.debandIterations, 4U);
+    save(L"DebandThreshold", REG_BINARY, &s.debandThreshold, 4U);
+    save(L"DebandRadius", REG_BINARY, &s.debandRadius, 4U);
+    save(L"DebandGrain", REG_BINARY, &s.debandGrain, 4U);
+    save(L"DitherMethod", REG_DWORD, &s.ditherMethod, 4U);
+    save(L"DitherTemporal", REG_DWORD, &s.ditherTemporal, 4U);
+    save(L"ChromaScaler", REG_DWORD, &s.chromaScaler, 4U);
+    save(L"OutputLevels", REG_DWORD, &s.outputLevels, 4U);
+    save(L"DisplayDepth", REG_DWORD, &s.displayDepth, 4U);
+    save(L"MeasuredQuality", REG_DWORD, &s.measuredQuality, 4U);
+    save(L"QualityStamp", REG_DWORD, &s.qualityStamp, 4U);
+    save(L"PresentAhead", REG_DWORD, &s.presentAhead, 4U);
+    save(L"CpuQueue", REG_DWORD, &s.cpuQueue, 4U);
+    save(L"GpuQueue", REG_DWORD, &s.gpuQueue, 4U);
+    save(L"DisplayGammaCurve", REG_DWORD, &s.displayGammaCurve, 4U);
+    save(L"SdrGammaCurve", REG_DWORD, &s.sdrGammaCurve, 4U);
+    save(L"HdrSdrGammaCurve", REG_DWORD, &s.hdrSdrGammaCurve, 4U);
+    save(L"DisplayContrast", REG_DWORD, &s.displayContrast, 4U);
+    save(L"DisplayPrimaries", REG_DWORD, &s.displayPrimaries, 4U);
+    save(L"OutputFormat", REG_DWORD, &s.outputFormat, 4U);
+    save(L"SmoothMotion", REG_DWORD, &s.smoothMotion, 4U);
+    save(L"ICCEnabled", REG_DWORD, &s.iccEnabled, 4U);
+    save(L"LUTEnabled", REG_DWORD, &s.lutEnabled, 4U);
+    save(L"LUTFromFolder", REG_DWORD, &s.lutFromFolder, 4U);
+    save(L"ICCIntent", REG_DWORD, &s.iccIntent, 4U);
+    save(L"ICCPath", REG_SZ, s.iccPath.data(), static_cast<DWORD>((std::wcslen(s.iccPath.data()) + 1U) * 2U));
+    save(L"LUTPath", REG_SZ, s.lutPath.data(), static_cast<DWORD>((std::wcslen(s.lutPath.data()) + 1U) * 2U));
+    save(L"HDRLUTEnabled", REG_DWORD, &s.hdrLutEnabled, 4U);
+    save(L"HDRLUTPath", REG_SZ, s.hdrLutPath.data(), static_cast<DWORD>((std::wcslen(s.hdrLutPath.data()) + 1U) * 2U));
+    save(L"FieldOverride", REG_DWORD, &s.fieldOverride, 4U);
+    save(L"Deband", REG_DWORD, &s.deband, 4U);
+    save(L"HDRPassthrough", REG_DWORD, &s.hdrPassthrough, 4U);
+    save(L"AutoHDR", REG_DWORD, &s.autoHdr, 4U);
+    save(L"ClippingProtection", REG_DWORD, &s.clippingProtection, 4U);
+    save(L"Upscaler", REG_SZ, s.upscaler.data(), static_cast<DWORD>((std::wcslen(s.upscaler.data()) + 1U) * 2U));
+    save(L"Downscaler", REG_SZ, s.downscaler.data(), static_cast<DWORD>((std::wcslen(s.downscaler.data()) + 1U) * 2U));
     if (result)
     {
         if (entry != written.end())
+        {
             written.erase(entry);
+        }
         return HRESULT_FROM_WIN32(result);
     }
     if (entry == written.end())
@@ -936,11 +1153,12 @@ static HRESULT WriteSettings(const PlaceboSettings& s)
 
 // The values another display takes over from linked settings. Its display
 // modes and measured quality belong to that display and stay its own.
-static PlaceboSettings LinkedCopy(const PlaceboSettings& s, const std::wstring& id, const PlaceboSettings& own)
+[[nodiscard]] static PlaceboSettings
+LinkedCopy(const PlaceboSettings& s, const std::wstring& id, const PlaceboSettings& own)
 {
-    auto copy = s;
-    wcscpy_s(copy.displayProfile, id.c_str());
-    wcscpy_s(copy.displayModes, own.displayModes);
+    auto copy{s};
+    ::wcscpy_s(copy.displayProfile.data(), copy.displayProfile.size(), id.c_str());
+    ::wcscpy_s(copy.displayModes.data(), copy.displayModes.size(), own.displayModes.data());
     copy.measuredQuality = own.measuredQuality;
     copy.qualityStamp = own.qualityStamp;
     return copy;
@@ -949,83 +1167,113 @@ static PlaceboSettings LinkedCopy(const PlaceboSettings& s, const std::wstring& 
 HRESULT SaveSettings(const PlaceboSettings& s)
 {
     SettingsStore::Batch batch;
-    auto hr = WriteSettings(s);
-    if (FAILED(hr) || !s.displayProfile[0] || !DisplayProfiles::Linked())
+    auto hr{WriteSettings(s)};
+    if (FAILED(hr) || !s.displayProfile[0U] || !DisplayProfiles::Linked())
+    {
         return hr;
+    }
     for (const auto& id : DisplayProfiles::StoredIds())
     {
-        if (id == s.displayProfile)
+        if (id == s.displayProfile.data())
+        {
             continue;
+        }
         hr = WriteSettings(LinkedCopy(s, id, LoadSettings(id)));
         if (FAILED(hr))
+        {
             return hr;
+        }
     }
     return S_OK;
 }
 
-HRESULT PrepareDisplaySettings(PlaceboSettings& settings,
-                               const std::vector<DisplayProfiles::Device>& devices,
-                               HMONITOR preferred)
+[[nodiscard]] HRESULT PrepareDisplaySettings(PlaceboSettings& settings,
+                                             const std::vector<DisplayProfiles::Device>& devices,
+                                             const HMONITOR preferred)
 {
-    const auto result = EnsureDisplayProfiles(devices, LoadSettings());
+    auto result{EnsureDisplayProfiles(devices, LoadSettings())};
     if (FAILED(result))
+    {
         return result;
+    }
     // A playing renderer already identifies its output. Do not switch that
     // profile just because its settings dialog is on another screen.
     if (settings.displayProfile[0])
-        return DisplayProfiles::ValidId(settings.displayProfile) ? S_OK : E_INVALIDARG;
-    const auto selected = std::find_if(
-        devices.begin(), devices.end(), [&](const auto& device) { return preferred && device.monitor == preferred; });
+    {
+        return DisplayProfiles::ValidId(settings.displayProfile.data()) ? S_OK : E_INVALIDARG;
+    }
+    const auto selected{std::find_if(
+        devices.begin(), devices.end(), [&](auto& device) { return preferred && (device.monitor == preferred); })};
     if (selected == devices.end())
+    {
         return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+    }
     // Before playback there is no video HWND/profile. Bind the editor to its
     // own display instead of exposing the legacy, unassigned settings store.
     settings = LoadSettings(selected->id);
     return S_OK;
 }
 
-HRESULT EnsureDisplayProfiles(const std::vector<DisplayProfiles::Device>& devices, const PlaceboSettings& legacy)
+[[nodiscard]] HRESULT EnsureDisplayProfiles(const std::vector<DisplayProfiles::Device>& devices,
+                                            const PlaceboSettings& legacy)
 {
     if (devices.empty())
+    {
         return S_FALSE;
+    }
     SettingsStore::Batch batch;
-    DWORD version = 0, bytes = sizeof(version);
+    DWORD version{0U}, bytes{sizeof(version)};
     SettingsStore::Get(DisplayProfiles::Root(), L"DisplayProfilesVersion", REG_DWORD, &version, &bytes);
     for (const auto& device : devices)
     {
         if (!DisplayProfiles::ValidId(device.id))
+        {
             return E_INVALIDARG;
+        }
         SettingsStore::Key key;
-        const auto path = DisplayProfiles::Key(device.id);
+        const auto path{DisplayProfiles::Key(device.id)};
         if (SettingsStore::Open(path, key) != ERROR_SUCCESS)
         {
             // Preserve the existing setup once, then use factory defaults for
             // genuinely new displays. Never copy another display's edits.
-            auto initial = version == 1 ? PlaceboSettings{} : legacy;
-            wcscpy_s(initial.displayProfile, device.id.c_str());
+            auto initial{version == 1U ? PlaceboSettings{} : legacy};
+            ::wcscpy_s(initial.displayProfile.data(), initial.displayProfile.size(), device.id.c_str());
             // Linked displays share their settings with a new one as well.
             if (DisplayProfiles::Linked())
+            {
                 for (const auto& id : DisplayProfiles::StoredIds())
                 {
                     initial = LinkedCopy(LoadSettings(id), device.id, PlaceboSettings{});
                     break;
                 }
-            auto hr = WriteSettings(initial);
+            }
+            auto hr{WriteSettings(initial)};
             if (FAILED(hr))
+            {
                 return hr;
-            const auto result = SettingsStore::Open(path, key);
+            }
+            const auto result{SettingsStore::Open(path, key)};
             if (result != ERROR_SUCCESS)
+            {
                 return HRESULT_FROM_WIN32(result);
+            }
         }
-        auto write = [&](const wchar_t* name, const std::wstring& value)
-        { return key.Set(name, REG_SZ, value.c_str(), DWORD((value.size() + 1) * sizeof(wchar_t))); };
-        auto result = write(L"DeviceName", device.name);
+        const auto write{
+            [&](const wchar_t* const name, const std::wstring& value)
+            {
+                return key.Set(name, REG_SZ, value.c_str(), static_cast<DWORD>((value.size() + 1U) * sizeof(wchar_t)));
+            }};
+        auto result{write(L"DeviceName", device.name)};
         if (result == ERROR_SUCCESS)
+        {
             result = write(L"DeviceIdentity", device.identity);
+        }
         if (result != ERROR_SUCCESS)
+        {
             return HRESULT_FROM_WIN32(result);
+        }
     }
-    version = 1;
+    version = 1U;
     return HRESULT_FROM_WIN32(
         SettingsStore::Put(DisplayProfiles::Root(), L"DisplayProfilesVersion", REG_DWORD, &version, sizeof(version)));
 }

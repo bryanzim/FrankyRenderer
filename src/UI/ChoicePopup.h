@@ -1,124 +1,146 @@
 #pragma once
 
-#include <windows.h>
+// A bounded selection window; native popup menus do not support wheel scrolling.
+
+#include "UI/MenuTheme.h"
+#include "UI/Translation.h"
+
+#ifdef _WIN32
+#include <Windows.h>
 #include <windowsx.h>
+#endif
+
 #include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
-#include "UI/MenuTheme.h"
-#include "UI/Translation.h"
 
-// A bounded selection window; native popup menus do not support wheel scrolling.
 class ChoicePopup
 {
   public:
     std::vector<std::wstring> labels;
-    HWND window = nullptr;
-    int selected = -1, active = 0, first = 0, rows = 10, rowHeight = 28;
+    HWND window{nullptr};
+    int selected{-1}, active{0}, first{0}, rows{10}, rowHeight{28};
     // Width of the checkmark column.
-    int checkWidth = 32;
-    int width = 320, wheel = 0, dragOffset = -1;
-    bool done = false, tracking = false;
-    HFONT font = nullptr;
+    int checkWidth{32};
+    int width{320}, wheel{0}, dragOffset{-1};
+    bool done{false}, tracking{false};
+    HFONT font{nullptr};
 
-    void Scroll(int amount)
+    void Scroll(const int amount)
     {
-        first = std::clamp(first + amount, 0, std::max(0, int(labels.size()) - rows));
+        first = std::clamp(first + amount, 0, std::max(0, static_cast<int>(labels.size()) - rows));
         if (window)
-            InvalidateRect(window, nullptr, FALSE);
+        {
+            ::InvalidateRect(window, nullptr, FALSE);
+        }
     }
 
-    void Move(int index)
+    void Move(const int index)
     {
-        active = std::clamp(index, 0, int(labels.size()) - 1);
+        active = std::clamp(index, 0, static_cast<int>(labels.size()) - 1);
         if (active < first)
+        {
             first = active;
+        }
         if (active >= first + rows)
+        {
             first = active - rows + 1;
+        }
         Scroll(0);
     }
 
-    RECT Thumb() const
+    [[nodiscard]] RECT Thumb() const
     {
-        const int track = rows * rowHeight;
-        const int height = std::max(rowHeight, track * rows / int(labels.size()));
-        const int top = 1 + (track - height) * first / std::max(1, int(labels.size()) - rows);
+        const int track{rows * rowHeight};
+        const int height{std::max(rowHeight, track * rows / static_cast<int>(labels.size()))};
+        const int top{1 + (track - height) * first / std::max(1, static_cast<int>(labels.size()) - rows)};
         return {width - 10, top, width - 4, top + height};
     }
 
     void Paint()
     {
         PAINTSTRUCT ps;
-        HDC target = BeginPaint(window, &ps);
+        const HDC target{::BeginPaint(window, &ps)};
         RECT bounds;
-        GetClientRect(window, &bounds);
+        ::GetClientRect(window, &bounds);
         // Compose a complete frame offscreen so hover never exposes the cleared background.
-        HDC buffer = CreateCompatibleDC(target);
-        HBITMAP bitmap = buffer ? CreateCompatibleBitmap(target, bounds.right, bounds.bottom) : nullptr;
-        HGDIOBJ oldBitmap = bitmap ? SelectObject(buffer, bitmap) : nullptr;
-        HDC dc = bitmap ? buffer : target;
-        auto fill = [&](RECT rect, COLORREF color)
-        {
-            HBRUSH brush = CreateSolidBrush(color);
-            FillRect(dc, &rect, brush);
-            DeleteObject(brush);
-        };
-        const auto palette = CurrentMenuPalette();
-        const UINT32 background = MenuFieldFill(palette);
-        const UINT32 accent = palette.accent;
-        const UINT32 highlight = MixColor(background, accent, .14f);
-        const UINT32 ink = ReadableMenuColor(palette.textMain, background, highlight, 4.5f);
+        const HDC buffer{::CreateCompatibleDC(target)};
+        const HBITMAP bitmap{buffer ? ::CreateCompatibleBitmap(target, bounds.right, bounds.bottom) : nullptr};
+        const HGDIOBJ oldBitmap{bitmap ? ::SelectObject(buffer, bitmap) : nullptr};
+        const HDC dc{bitmap ? buffer : target};
+        const auto fill{[&](RECT rect, const COLORREF color)
+                        {
+                            const HBRUSH brush{::CreateSolidBrush(color)};
+                            ::FillRect(dc, &rect, brush);
+                            ::DeleteObject(brush);
+                        }};
+        const auto palette{CurrentMenuPalette()};
+        const UINT32 background{MenuFieldFill(palette)};
+        const UINT32 accent{palette.accent};
+        const UINT32 highlight{MixColor(background, accent, .14f)};
+        const UINT32 ink{ReadableMenuColor(palette.textMain, background, highlight, 4.5f)};
         fill(bounds, MenuColorRef(palette.border));
-        InflateRect(&bounds, -1, -1);
+        ::InflateRect(&bounds, -1, -1);
         fill(bounds, MenuColorRef(background));
-        auto old = SelectObject(dc, font);
-        SetBkMode(dc, TRANSPARENT);
-        SetTextColor(dc, MenuColorRef(ink));
-        for (int row = 0; row < rows && first + row < int(labels.size()); ++row)
+        const auto old{::SelectObject(dc, font)};
+        ::SetBkMode(dc, TRANSPARENT);
+        ::SetTextColor(dc, MenuColorRef(ink));
+        for (int row{0}; (row < rows) && (first + row < static_cast<int>(labels.size())); ++row)
         {
-            const int index = first + row;
+            const int index{first + row};
             // Leave room for the scroll thumb only when the list scrolls.
-            RECT rect = {
-                1, 1 + row * rowHeight, width - (int(labels.size()) > rows ? 13 : 1), 1 + (row + 1) * rowHeight};
+            RECT rect{1,
+                      1 + row * rowHeight,
+                      width - (static_cast<int>(labels.size()) > rows ? 13 : 1),
+                      1 + (row + 1) * rowHeight};
             if (index == active)
+            {
                 fill(rect, MenuColorRef(highlight));
-            RECT text = rect;
+            }
+            RECT text{rect};
             text.left += checkWidth;
-            DrawTextW(dc, labels[index].c_str(), -1, &text, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+            ::DrawTextW(
+                dc, labels[index].c_str(), -1, &text, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
             if (index == selected)
             {
                 rect.right = rect.left + checkWidth;
-                DrawTextW(dc, L"✓", 1, &rect, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+                ::DrawTextW(dc, L"✓", 1, &rect, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
             }
         }
-        if (int(labels.size()) > rows)
+        if (static_cast<int>(labels.size()) > rows)
+        {
             fill(Thumb(), MenuColorRef(MixColor(background, ink, .24f)));
-        SelectObject(dc, old);
+        }
+        ::SelectObject(dc, old);
         if (bitmap)
         {
             RECT client;
-            GetClientRect(window, &client);
-            BitBlt(target, 0, 0, client.right, client.bottom, buffer, 0, 0, SRCCOPY);
-            SelectObject(buffer, oldBitmap);
-            DeleteObject(bitmap);
+            ::GetClientRect(window, &client);
+            ::BitBlt(target, 0, 0, client.right, client.bottom, buffer, 0, 0, SRCCOPY);
+            ::SelectObject(buffer, oldBitmap);
+            ::DeleteObject(bitmap);
         }
         if (buffer)
-            DeleteDC(buffer);
-        EndPaint(window, &ps);
+        {
+            ::DeleteDC(buffer);
+        }
+        ::EndPaint(window, &ps);
     }
 
-    static LRESULT CALLBACK Proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+    static LRESULT CALLBACK Proc(const HWND hwnd, const UINT msg, const WPARAM wp, const LPARAM lp)
     {
-        auto self = reinterpret_cast<ChoicePopup*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+        auto self{reinterpret_cast<ChoicePopup*>(::GetWindowLongPtrW(hwnd, GWLP_USERDATA))};
         if (msg == WM_NCCREATE)
         {
             self = static_cast<ChoicePopup*>(reinterpret_cast<CREATESTRUCTW*>(lp)->lpCreateParams);
             self->window = hwnd;
-            SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
+            ::SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
         }
         if (!self)
+        {
             return DefWindowProcW(hwnd, msg, wp, lp);
+        }
         switch (msg)
         {
         case WM_PAINT:
@@ -130,7 +152,7 @@ class ChoicePopup
             self->wheel += GET_WHEEL_DELTA_WPARAM(wp);
             while (std::abs(self->wheel) >= WHEEL_DELTA)
             {
-                const int direction = self->wheel > 0 ? 1 : -1;
+                const int direction{self->wheel > 0 ? 1 : -1};
                 self->Scroll(-direction * 3);
                 self->wheel -= direction * WHEEL_DELTA;
             }
@@ -156,7 +178,7 @@ class ChoicePopup
                 self->Move(0);
                 break;
             case VK_END:
-                self->Move(int(self->labels.size()) - 1);
+                self->Move(static_cast<int>(self->labels.size()) - 1);
                 break;
             case VK_PRIOR:
                 self->Move(self->active - self->rows);
@@ -168,49 +190,54 @@ class ChoicePopup
             return 0;
         case WM_LBUTTONDOWN:
         {
-            POINT point = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+            const POINT point{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
             RECT client;
-            GetClientRect(hwnd, &client);
+            ::GetClientRect(hwnd, &client);
             if (!PtInRect(&client, point))
             {
                 self->selected = -1;
                 self->done = true;
             }
-            else if (point.x >= self->width - 13 && int(self->labels.size()) > self->rows)
+            else if ((point.x >= self->width - 13) && (static_cast<int>(self->labels.size()) > self->rows))
             {
-                RECT thumb = self->Thumb();
+                RECT thumb{self->Thumb()};
                 if (PtInRect(&thumb, point))
+                {
                     self->dragOffset = point.y - thumb.top;
+                }
                 else
+                {
                     self->Scroll(point.y < thumb.top ? -self->rows : self->rows);
+                }
             }
             else
             {
-                self->selected =
-                    std::min(int(self->labels.size()) - 1, self->first + int(point.y - 1) / self->rowHeight);
+                self->selected = std::min(static_cast<int>(self->labels.size()) - 1,
+                                          self->first + static_cast<int>(point.y - 1) / self->rowHeight);
                 self->done = true;
             }
             return 0;
         }
         case WM_MOUSEMOVE:
         {
-            const int y = GET_Y_LPARAM(lp), x = GET_X_LPARAM(lp);
+            const int y{GET_Y_LPARAM(lp)}, x{GET_X_LPARAM(lp)};
             if (self->dragOffset >= 0)
             {
-                RECT thumb = self->Thumb();
-                const int travel = self->rows * self->rowHeight - (thumb.bottom - thumb.top);
-                const int index =
-                    MulDiv(y - 1 - self->dragOffset, int(self->labels.size()) - self->rows, std::max(1, travel));
+                const RECT thumb{self->Thumb()};
+                const int travel{self->rows * self->rowHeight - (thumb.bottom - thumb.top)};
+                const int index{::MulDiv(
+                    y - 1 - self->dragOffset, static_cast<int>(self->labels.size()) - self->rows, std::max(1, travel))};
                 self->Scroll(index - self->first);
             }
-            else if (x > 0 && x < self->width - (int(self->labels.size()) > self->rows ? 13 : 1) && y > 0 &&
-                     y < 1 + self->rows * self->rowHeight)
+            else if ((x > 0) && (x < self->width - (static_cast<int>(self->labels.size()) > self->rows ? 13 : 1)) &&
+                     (y > 0) && (y < 1 + self->rows * self->rowHeight))
             {
-                const int hovered = std::min(int(self->labels.size()) - 1, self->first + (y - 1) / self->rowHeight);
+                const int hovered{
+                    std::min(static_cast<int>(self->labels.size()) - 1, self->first + (y - 1) / self->rowHeight)};
                 if (hovered != self->active)
                 {
                     self->active = hovered;
-                    InvalidateRect(hwnd, nullptr, FALSE);
+                    ::InvalidateRect(hwnd, nullptr, FALSE);
                 }
             }
             return 0;
@@ -223,7 +250,9 @@ class ChoicePopup
             // Activating a popup can transfer focus twice before SetFocus returns.
             // Only a focus/capture loss after opening is a user cancellation.
             if (!self->tracking)
+            {
                 return 0;
+            }
             [[fallthrough]];
         case WM_RBUTTONDOWN:
         case WM_MBUTTONDOWN:
@@ -235,116 +264,137 @@ class ChoicePopup
         return DefWindowProcW(hwnd, msg, wp, lp);
     }
 
-    int Show(HWND owner, RECT anchor, float scale)
+    [[nodiscard]] int Show(const HWND owner, const RECT anchor, const float scale)
     {
         if (labels.empty())
+        {
             return -1;
-        HMODULE module = nullptr;
-        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                           reinterpret_cast<LPCWSTR>(&Proc),
-                           &module);
-        WNDCLASSEXW wc = {sizeof(wc)};
+        }
+        HMODULE module{nullptr};
+        ::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                             reinterpret_cast<LPCWSTR>(&Proc),
+                             &module);
+        WNDCLASSEXW wc{sizeof(wc)};
         wc.lpfnWndProc = Proc;
         wc.hInstance = module;
-        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.hCursor = ::LoadCursorW(nullptr, IDC_ARROW);
         wc.lpszClassName = L"FrankyChoicePopup";
-        const ATOM registered = RegisterClassExW(&wc);
+        const ATOM registered{::RegisterClassExW(&wc)};
         if (!registered)
+        {
             return -1;
-        MONITORINFO monitor = {sizeof(monitor)};
-        GetMonitorInfoW(MonitorFromRect(&anchor, MONITOR_DEFAULTTONEAREST), &monitor);
-        rowHeight = std::max(1, int(28 * scale));
-        checkWidth = std::max(1, int(32 * scale));
-        rows = std::max(
-            1, std::min({10, int(labels.size()), int(monitor.rcWork.bottom - monitor.rcWork.top - 16) / rowHeight}));
+        }
+        MONITORINFO monitor{sizeof(monitor)};
+        ::GetMonitorInfoW(::MonitorFromRect(&anchor, MONITOR_DEFAULTTONEAREST), &monitor);
+        rowHeight = std::max(1, static_cast<int>(28 * scale));
+        checkWidth = std::max(1, static_cast<int>(32 * scale));
+        rows = std::max(1,
+                        std::min({10,
+                                  static_cast<int>(labels.size()),
+                                  static_cast<int>(monitor.rcWork.bottom - monitor.rcWork.top - 16) / rowHeight}));
         // Semibold like the menu's DirectWrite text: GDI renders Segoe UI
         // "medium" as regular, which looked thinner than the closed field.
-        font = CreateFontW(-int(14 * scale),
-                           0,
-                           0,
-                           0,
-                           FW_SEMIBOLD,
-                           FALSE,
-                           FALSE,
-                           FALSE,
-                           DEFAULT_CHARSET,
-                           0,
-                           0,
-                           CLEARTYPE_QUALITY,
-                           0,
-                           MenuGdiFont());
+        font = ::CreateFontW(-static_cast<int>(14 * scale),
+                             0,
+                             0,
+                             0,
+                             FW_SEMIBOLD,
+                             FALSE,
+                             FALSE,
+                             FALSE,
+                             DEFAULT_CHARSET,
+                             0,
+                             0,
+                             CLEARTYPE_QUALITY,
+                             0,
+                             MenuGdiFont());
         // Fit the labels and the anchor, within the host window and monitor.
-        int longest = 0;
-        if (HDC dc = GetDC(owner))
+        int longest{0};
+        if (const HDC dc{::GetDC(owner)})
         {
-            const auto old = SelectObject(dc, font);
+            const auto old{::SelectObject(dc, font)};
             for (const auto& label : labels)
             {
-                SIZE extent = {};
-                GetTextExtentPoint32W(dc, label.c_str(), int(label.size()), &extent);
-                longest = std::max(longest, int(extent.cx));
+                SIZE extent{};
+                ::GetTextExtentPoint32W(dc, label.c_str(), static_cast<int>(label.size()), &extent);
+                longest = std::max(longest, static_cast<int>(extent.cx));
             }
-            SelectObject(dc, old);
-            ReleaseDC(owner, dc);
+            ::SelectObject(dc, old);
+            ::ReleaseDC(owner, dc);
         }
-        RECT area = monitor.rcWork;
-        RECT host = {};
-        if (GetWindowRect(GetAncestor(owner, GA_ROOT), &host))
+        RECT area{monitor.rcWork};
+        RECT host{};
+        if (::GetWindowRect(::GetAncestor(owner, GA_ROOT), &host))
+        {
             IntersectRect(&area, &area, &host);
-        const int room = checkWidth + int(28 * scale);
-        const int needed = longest + room;
-        width = std::min(std::max(int(anchor.right - anchor.left), needed), int(area.right - area.left));
-        const int height = rows * rowHeight + 2;
-        const int x = std::clamp(int(anchor.left), int(area.left), int(area.right) - width);
-        int y = anchor.bottom + int(4 * scale);
+        }
+        const int room{checkWidth + static_cast<int>(28 * scale)};
+        const int needed{longest + room};
+        width = std::min(std::max(static_cast<int>(anchor.right - anchor.left), needed),
+                         static_cast<int>(area.right - area.left));
+        const int height{rows * rowHeight + 2};
+        const int x{std::clamp(
+            static_cast<int>(anchor.left), static_cast<int>(area.left), static_cast<int>(area.right) - width)};
+        int y{anchor.bottom + static_cast<int>(4 * scale)};
         if (y + height > monitor.rcWork.bottom)
-            y = std::max(int(monitor.rcWork.top), int(anchor.top) - height - int(4 * scale));
+        {
+            y = std::max(static_cast<int>(monitor.rcWork.top),
+                         static_cast<int>(anchor.top) - height - static_cast<int>(4 * scale));
+        }
         active = std::max(0, selected);
         Move(active);
-        HWND previousFocus = GetFocus();
-        window = CreateWindowExW(
+        const HWND previousFocus{::GetFocus()};
+        window = ::CreateWindowExW(
             WS_EX_TOOLWINDOW, wc.lpszClassName, L"", WS_POPUP, x, y, width, height, owner, nullptr, module, this);
         if (window)
         {
             // Windows 11 rounds the list's corners; the border follows the theme.
-            const int corners = 3; // DWMWCP_ROUNDSMALL
-            DwmSetWindowAttribute(window, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &corners, sizeof(corners));
-            const auto palette = CurrentMenuPalette();
-            const COLORREF border = MenuColorRef(palette.border);
-            DwmSetWindowAttribute(window, 34 /* DWMWA_BORDER_COLOR */, &border, sizeof(border));
-            ShowWindow(window, SW_SHOWNOACTIVATE);
-            SetFocus(window);
-            SetCapture(window);
+            const int corners{3}; // DWMWCP_ROUNDSMALL
+            ::DwmSetWindowAttribute(window, 33U /* DWMWA_WINDOW_CORNER_PREFERENCE */, &corners, sizeof(corners));
+            const auto palette{CurrentMenuPalette()};
+            COLORREF border{MenuColorRef(palette.border)};
+            ::DwmSetWindowAttribute(window, 34U /* DWMWA_BORDER_COLOR */, &border, sizeof(border));
+            ::ShowWindow(window, SW_SHOWNOACTIVATE);
+            ::SetFocus(window);
+            ::SetCapture(window);
             tracking = true;
             MSG message;
-            while (!done && IsWindow(window) && IsWindow(owner))
+            while (!done && ::IsWindow(window) && ::IsWindow(owner))
             {
-                const BOOL result = GetMessageW(&message, nullptr, 0, 0);
+                const BOOL result{::GetMessageW(&message, nullptr, 0, 0)};
                 if (result <= 0)
                 {
                     selected = -1;
                     if (!result)
-                        PostQuitMessage(int(message.wParam));
+                    {
+                        ::PostQuitMessage(static_cast<int>(message.wParam));
+                    }
                     break;
                 }
-                TranslateMessage(&message);
-                DispatchMessageW(&message);
+                ::TranslateMessage(&message);
+                ::DispatchMessageW(&message);
             }
-            const int result = selected;
+            const int result{selected};
             tracking = false;
-            if (GetCapture() == window)
-                ReleaseCapture();
-            DestroyWindow(window);
+            if (::GetCapture() == window)
+            {
+                ::ReleaseCapture();
+            }
+            ::DestroyWindow(window);
             window = nullptr;
             selected = result;
-            if (IsWindow(previousFocus))
-                SetFocus(previousFocus);
+            if (::IsWindow(previousFocus))
+            {
+                ::SetFocus(previousFocus);
+            }
         }
         else
+        {
             selected = -1;
-        DeleteObject(font);
+        }
+        ::DeleteObject(font);
         font = nullptr;
-        UnregisterClassW(wc.lpszClassName, module);
+        ::UnregisterClassW(wc.lpszClassName, module);
         return selected;
     }
 };

@@ -1,23 +1,28 @@
 #pragma once
-#include <windows.h>
+
+#include "Settings/Settings.h"
+
+#ifdef _WIN32
+#include <Windows.h>
+#endif
+
 #include <functional>
 #include <string>
 #include <utility>
 #include <vector>
-#include "Settings/Settings.h"
 
 class Direct2DSettingsHost
 {
   public:
-    static HWND Create(HWND parent,
-                       const RECT& bounds,
-                       PlaceboSettings* settings,
-                       bool standalone = false,
-                       std::function<HRESULT(const PlaceboSettings&)> preview = {},
-                       bool displayProfiles = false);
-    static void Destroy(HWND hwnd);
-    static void Resize(HWND hwnd, const RECT& bounds);
-    static void Save(HWND hwnd, PlaceboSettings* outSettings);
+    [[nodiscard]] static HWND Create(const HWND parent,
+                                     const RECT& bounds,
+                                     PlaceboSettings* settings,
+                                     const bool standalone = false,
+                                     std::function<HRESULT(const PlaceboSettings&)> preview = {},
+                                     const bool displayProfiles = false);
+    static void Destroy(const HWND hwnd);
+    static void Resize(const HWND hwnd, const RECT& bounds);
+    static void Save(const HWND hwnd, PlaceboSettings* outSettings);
     // Every English menu text with a note for translators, in menu order.
-    static std::vector<std::pair<std::wstring, std::wstring>> TranslatableTexts();
+    [[nodiscard]] static std::vector<std::pair<std::wstring, std::wstring>> TranslatableTexts();
 };

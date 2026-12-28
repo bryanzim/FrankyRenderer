@@ -1,14 +1,17 @@
 #include "Renderer/Backend.h"
 #include "Renderer/ImagePosition.h"
 #include "Settings/SettingsIni.h"
+
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <thread>
-#include <chrono>
 
-static void Require(bool ok, const char* text)
+static void Require(const bool ok, const char* const text)
 {
     if (!ok)
     {
@@ -19,27 +22,27 @@ static void Require(bool ok, const char* text)
 
 int main(int argc, char** argv)
 {
-    for (int position : {0, 1, 2})
+    for (const int position : {0, 1, 2})
     {
         PlaceboSettings saved;
         saved.imagePosition = position;
         Require(SUCCEEDED(ValidateSettings(saved)), "valid position");
         Require(SettingsIni::Parse(SettingsIni::Serialize(saved)).imagePosition == position, "INI round trip");
         Require(BackendSettings(saved).imagePosition == position, "backend setting");
-        Require(SUCCEEDED(SaveSettings(saved)) && LoadSettings().imagePosition == position, "saved position");
+        Require(SUCCEEDED(SaveSettings(saved)) && (LoadSettings().imagePosition == position), "saved position");
     }
     PlaceboSettings invalid;
     invalid.imagePosition = 3;
     Require(FAILED(ValidateSettings(invalid)), "invalid position rejected");
     Require(SettingsIni::Parse("[FrankyRenderer]\nFormatVersion=1\n").imagePosition == 0, "old INI defaults to center");
-    for (int angle : {0, 90, 180, 270})
+    for (const int angle : {0, 90, 180, 270})
     {
-        pl_rect2df source = {0, 0, 192, 108}, bottom = {0, 20, 192, 128};
-        RECT active = {0, 0, 192, 108};
-        AlignImageVertically(bottom, source, active, angle, 1, 160);
-        Require(bottom.y1 == 160 && bottom.y0 == 52, "rotated bottom alignment");
-        AlignImageVertically(bottom, source, active, angle, 2, 160);
-        Require(bottom.y0 == 0 && bottom.y1 == 108, "top alignment does not resize");
+        pl_rect2df source{0, 0, 192, 108}, bottom{0, 20, 192, 128};
+        const RECT active{0, 0, 192, 108};
+        AlignImageVertically(bottom, source, active, angle, 1U, 160U);
+        Require((bottom.y1 == 160) && (bottom.y0 == 52), "rotated bottom alignment");
+        AlignImageVertically(bottom, source, active, angle, 2U, 160U);
+        Require((bottom.y0 == 0) && (bottom.y1 == 108), "top alignment does not resize");
     }
     for (const bool overTop : {false, true})
     {
@@ -50,43 +53,45 @@ int main(int argc, char** argv)
         defaults.statisticsOverBottomBar = false; // inside the picture: never over the encoded bars
         defaults.statisticsOverTopBar = overTop;  // or from the top of the window
         Require(SUCCEEDED(scope.SetSettings(defaults)), "scope playback with regular crop options disabled");
-        constexpr int w = 640, h = 360, top = 48, bottom = h - top;
+        constexpr int w{640}, h{360}, top{48}, bottom{h - top};
         VideoFrame frame;
         frame.width = frame.stride = w;
         frame.height = h;
         frame.aspectX = 16;
         frame.aspectY = 9;
         frame.color = pl_color_space_bt709;
-        std::vector<uint8_t> source(w * h * 3 / 2, 128);
-        std::fill(source.begin(), source.begin() + w * h, uint8_t(16));
-        std::fill(source.begin() + w * top, source.begin() + w * bottom, uint8_t(110));
+        std::vector<std::uint8_t> source(w * h * 3U / 2U, 128U);
+        std::fill(source.begin(), source.begin() + w * h, static_cast<std::uint8_t>(16U));
+        std::fill(source.begin() + w * top, source.begin() + w * bottom, static_cast<std::uint8_t>(110U));
         Require(SUCCEEDED(scope.Upload(frame, source.data(), source.size())), "upload letterboxed scope video");
-        std::vector<uint8_t> baseline, pixels;
+        std::vector<std::uint8_t> baseline, pixels;
         Require(SUCCEEDED(scope.RenderOffscreen(w, h, baseline)), "scope playback without statistics");
         Require(!scope.BlackBars().measured, "scope analysis is off until statistics appear");
         // The control channel's ratio: measured on request, the picture stays as it is.
         Require(scope.PictureRatio() == 0, "no ratio before it is measured");
         scope.RequestStatistics();
-        const auto measureUntil = GetTickCount64() + 5000;
-        while (!scope.BlackBars().measured && GetTickCount64() < measureUntil)
+        const auto measureUntil{::GetTickCount64() + 5000};
+        while (!scope.BlackBars().measured && (::GetTickCount64() < measureUntil))
+        {
             Require(SUCCEEDED(scope.RenderOffscreen(w, h, pixels)), "scope playback while the ratio is measured");
-        const double shape = double(w) / (bottom - top);
-        printf("ratio %.3f of %.3f\n", scope.PictureRatio(), shape);
+        }
+        const double shape{static_cast<double>(w) / (bottom - top)};
+        std::printf("ratio %.3f of %.3f\n", scope.PictureRatio(), shape);
         Require(std::abs(scope.PictureRatio() / shape - 1) < .01, "ratio of the picture without its bars");
         Require(pixels == baseline, "measuring the ratio changes no pixel");
         scope.ShowStatistics(true);
-        const auto until = GetTickCount64() + 5000;
-        bool visible = false;
+        const auto until{::GetTickCount64() + 5000};
+        bool visible{false};
         do
         {
             Require(SUCCEEDED(scope.RenderOffscreen(w, h, pixels)), "scope playback with statistics");
             if (scope.BlackBars().measured)
             {
-                int first = h, last = -1;
-                for (int y = 0; y < h; ++y)
+                int first{h}, last{-1};
+                for (int y{0}; y < h; ++y)
                 {
-                    const auto from = size_t(y) * w * 4;
-                    if (!std::equal(pixels.begin() + from, pixels.begin() + from + w * 4, baseline.begin() + from))
+                    const auto from{static_cast<std::size_t>(y) * w * 4U};
+                    if (!std::equal(pixels.begin() + from, pixels.begin() + from + w * 4U, baseline.begin() + from))
                     {
                         first = std::min(first, y);
                         last = y;
@@ -94,19 +99,21 @@ int main(int argc, char** argv)
                 }
                 // The detector uses a small safety margin around the content. Over
                 // the black top bar only the text changes pixels.
-                visible = (overTop ? first < top / 2 : first >= top - 4 && first < top + 8) && last > top &&
-                          last < bottom + 4;
+                visible = (overTop ? (first < top / 2) : ((first >= top - 4) && (first < top + 8))) && (last > top) &&
+                          (last < bottom + 4);
             }
             if (!visible)
+            {
                 std::this_thread::sleep_for(std::chrono::milliseconds(15));
-        } while (!visible && GetTickCount64() < until);
+            }
+        } while (!visible && (::GetTickCount64() < until));
         Require(visible,
                 overTop ? "Statistics Over Top Bar: Ctrl+J starts at the top of the window"
                         : "Ctrl+J follows the detected bounds without zooming or drawing over the encoded bars");
         scope.ShowStatistics(false);
-        Require(SUCCEEDED(scope.RenderOffscreen(w, h, pixels)) && pixels == baseline,
+        Require(SUCCEEDED(scope.RenderOffscreen(w, h, pixels)) && (pixels == baseline),
                 "disabling Ctrl+J restores the identical video frame");
-        puts("PASS active picture scope statistics");
+        std::puts("PASS active picture scope statistics");
     }
     {
         // A portrait video: in a wide view Ctrl+J sits in the black bar left
@@ -116,50 +123,65 @@ int main(int argc, char** argv)
         defaults.peakDetect = defaults.colorAdjustment = false;
         defaults.ditherMethod = 3;
         Require(SUCCEEDED(portrait.SetSettings(defaults)), "portrait settings");
-        constexpr int h = 360;
+        constexpr int h{360};
         VideoFrame frame;
         frame.width = frame.stride = 108;
         frame.height = 192;
         frame.aspectX = 9;
         frame.aspectY = 16;
         frame.color = pl_color_space_bt709;
-        std::vector<uint8_t> source(108 * 192 * 3 / 2, 128);
-        std::fill(source.begin(), source.begin() + 108 * 192, uint8_t(110));
+        std::vector<std::uint8_t> source(108U * 192U * 3U / 2U, 128U);
+        std::fill(source.begin(), source.begin() + 108U * 192U, static_cast<std::uint8_t>(110U));
         Require(SUCCEEDED(portrait.Upload(frame, source.data(), source.size())), "upload portrait video");
         // The picture's left edge and the columns Ctrl+J changes at width w.
-        const auto measure = [&](int w, int& left, int& first, int& last)
-        {
-            std::vector<uint8_t> baseline, pixels;
-            portrait.ShowStatistics(false);
-            Require(SUCCEEDED(portrait.RenderOffscreen(w, h, baseline)), "portrait without statistics");
-            left = w;
-            for (int x = 0; x < w && left == w; ++x)
-                if (baseline[(size_t(h / 2) * w + x) * 4 + 1] > 20)
-                    left = x;
-            portrait.ShowStatistics(true);
-            first = w, last = -1;
-            for (const auto until = GetTickCount64() + 5000; GetTickCount64() < until;)
+        const auto measure{
+            [&](const int w, int& left, int& first, int& last)
             {
-                Require(SUCCEEDED(portrait.RenderOffscreen(w, h, pixels)), "portrait with statistics");
+                std::vector<std::uint8_t> baseline, pixels;
+                portrait.ShowStatistics(false);
+                Require(SUCCEEDED(portrait.RenderOffscreen(w, h, baseline)), "portrait without statistics");
+                left = w;
+                for (int x{0}; (x < w) && (left == w); ++x)
+                {
+                    if (baseline[(static_cast<std::size_t>(h / 2U) * w + x) * 4U + 1U] > 20U)
+                    {
+                        left = x;
+                    }
+                }
+                portrait.ShowStatistics(true);
                 first = w, last = -1;
-                for (int y = 0; y < h; ++y)
-                    for (int x = 0; x < w; ++x)
-                        if (memcmp(&pixels[(size_t(y) * w + x) * 4], &baseline[(size_t(y) * w + x) * 4], 4))
-                            first = std::min(first, x), last = std::max(last, x);
-                if (last >= 0)
-                    break;
-                std::this_thread::sleep_for(std::chrono::milliseconds(15));
-            }
-        };
-        int left = 0, first = 0, last = 0;
+                for (auto until{::GetTickCount64() + 5000}; ::GetTickCount64() < until;)
+                {
+                    Require(SUCCEEDED(portrait.RenderOffscreen(w, h, pixels)), "portrait with statistics");
+                    first = w, last = -1;
+                    for (int y{0}; y < h; ++y)
+                    {
+                        for (int x{0}; x < w; ++x)
+                        {
+                            if (std::memcmp(&pixels[(static_cast<std::size_t>(y) * w + x) * 4U],
+                                            &baseline[(static_cast<std::size_t>(y) * w + x) * 4U],
+                                            4U))
+                            {
+                                first = std::min(first, x), last = std::max(last, x);
+                            }
+                        }
+                    }
+                    if (last >= 0)
+                    {
+                        break;
+                    }
+                    std::this_thread::sleep_for(std::chrono::milliseconds(15));
+                }
+            }};
+        int left{0}, first{0}, last{0};
         measure(1400, left, first, last);
-        Require(last >= 0 && last < left && left - last < 24,
+        Require((last >= 0) && (last < left) && (left - last < 24),
                 "Ctrl+J of a portrait video sits in the black bar left of the picture");
-        const int wideLeft = left, wideWidth = last - first;
+        const int wideLeft{left}, wideWidth{last - first};
         measure(500, left, first, last);
-        Require(last > left && first < 24 && std::abs((last - first) - wideWidth) < 24 && left < wideLeft,
+        Require((last > left) && (first < 24) && (std::abs((last - first) - wideWidth) < 24) && (left < wideLeft),
                 "Ctrl+J slides into the picture at its size as the black bar narrows");
-        puts("PASS portrait statistics in the left black bar, sliding into the picture");
+        std::puts("PASS portrait statistics in the left black bar, sliding into the picture");
     }
     PlaceboBackend backend;
     RenderSettings settings;
@@ -175,39 +197,57 @@ int main(int argc, char** argv)
     frame.aspectX = 16;
     frame.aspectY = 9;
     frame.color = pl_color_space_bt709;
-    std::vector<uint8_t> input(192 * 108 * 3 / 2, 128);
-    auto upload = [&](bool caption, bool upper = false)
-    {
-        std::fill(input.begin(), input.begin() + 192 * 108, uint8_t(16));
-        for (int y = 16; y < 92; ++y)
-            for (int x = 0; x < 192; ++x)
-                input[y * 192 + x] = uint8_t(110);
-        if (caption)
-            for (int y = 98; y < 104; ++y)
-                for (int x = 72; x < 120; ++x)
-                    input[y * 192 + x] = uint8_t(235);
-        if (upper)
-            for (int y = 4; y < 10; ++y)
-                for (int x = 72; x < 120; ++x)
-                    input[y * 192 + x] = uint8_t(235);
-        Require(SUCCEEDED(backend.Upload(frame, input.data(), input.size())), "upload");
-    };
-    std::vector<uint8_t> pixels;
+    std::vector<std::uint8_t> input(192U * 108U * 3U / 2U, 128U);
+    const auto upload{[&](const bool caption, const bool upper = false)
+                      {
+                          std::fill(input.begin(), input.begin() + 192U * 108U, static_cast<std::uint8_t>(16U));
+                          for (int y{16}; y < 92; ++y)
+                          {
+                              for (int x{0}; x < 192; ++x)
+                              {
+                                  input[y * 192U + x] = static_cast<std::uint8_t>(110U);
+                              }
+                          }
+                          if (caption)
+                          {
+                              for (int y{98}; y < 104; ++y)
+                              {
+                                  for (int x{72}; x < 120; ++x)
+                                  {
+                                      input[y * 192U + x] = static_cast<std::uint8_t>(235U);
+                                  }
+                              }
+                          }
+                          if (upper)
+                          {
+                              for (int y{4}; y < 10; ++y)
+                              {
+                                  for (int x{72}; x < 120; ++x)
+                                  {
+                                      input[y * 192U + x] = static_cast<std::uint8_t>(235U);
+                                  }
+                              }
+                          }
+                          Require(SUCCEEDED(backend.Upload(frame, input.data(), input.size())), "upload");
+                      }};
+    std::vector<std::uint8_t> pixels;
     // With crop, the player sends its default video frame (touch window from
     // inside) for the output size; other frames are drawn without cropping.
-    bool insideFrame = false;
-    auto render = [&](int h)
-    {
-        if (insideFrame)
-            backend.SetGeometry(RECT{}, h == 108 ? RECT{0, 0, 192, 108} : RECT{25, 0, 167, h});
-        Require(SUCCEEDED(backend.RenderOffscreen(192, h, pixels, false, 8, true)), "GPU render");
-    };
-    auto green = [&](int x, int y) { return int(pixels[(y * 192 + x) * 4 + 1]); };
+    bool insideFrame{false};
+    const auto render{[&](const int h)
+                      {
+                          if (insideFrame)
+                          {
+                              backend.SetGeometry(RECT{}, h == 108U ? RECT{0, 0, 192, 108} : RECT{25U, 0U, 167U, h});
+                          }
+                          Require(SUCCEEDED(backend.RenderOffscreen(192U, h, pixels, false, 8U, true)), "GPU render");
+                      }};
+    const auto green{[&](const int x, const int y) { return static_cast<int>(pixels[(y * 192U + x) * 4U + 1U]); }};
     upload(false);
     // The player's zoom fills the scope screen by width, with the encoded
     // letterboxing extending beyond its edges.
     backend.SetGeometry(RECT{}, RECT{0, 0, 192, 108});
-    for (int i = 0; i < 20 && !backend.BlackBars().measured; ++i)
+    for (int i{0}; (i < 20) && !backend.BlackBars().measured; ++i)
     {
         render(80);
         std::this_thread::sleep_for(std::chrono::milliseconds(30));
@@ -215,15 +255,15 @@ int main(int argc, char** argv)
     Require(backend.BlackBars().measured, "automatic detection when crop is disabled");
     render(80);
     Require(green(96, 3) > 50, "top alignment removes encoded top bar");
-    const auto stablePicture = pixels;
+    const auto stablePicture{pixels};
     settings.blackBars.delay = 2;
     Require(SUCCEEDED(backend.SetSettings(settings)), "change detection stability while playing");
     render(80);
-    Require(backend.BlackBars().measured && pixels == stablePicture,
+    Require(backend.BlackBars().measured && (pixels == stablePicture),
             "changing stability preserves measured crop and picture size");
-    const int before = green(96, 72);
+    const int before{green(96, 72)};
     upload(true);
-    for (int i = 0; i < 15 && !backend.BlackBars().protectingSubtitles; ++i)
+    for (int i{0}; (i < 15) && !backend.BlackBars().protectingSubtitles; ++i)
     {
         render(80);
         std::this_thread::sleep_for(std::chrono::milliseconds(35));
@@ -232,7 +272,7 @@ int main(int argc, char** argv)
     render(80);
     Require(green(96, 72) > before + 80, "original white subtitle pixels overlaid at bottom");
     Require(green(20, 72) < 8, "original black bar covers the movie behind subtitle");
-    Require(green(96, 4) > 50 && green(96, 40) > 50, "movie remains shifted and unchanged outside bar");
+    Require((green(96, 4) > 50) && (green(96, 40) > 50), "movie remains shifted and unchanged outside bar");
     // A player can omit blank rows in its source rectangle. Embedded caption
     // protection still needs the full decoded bar, including the bottom margin.
     backend.SetGeometry(RECT{0, 0, 192, 105}, RECT{0, 0, 192, 108});
@@ -242,67 +282,70 @@ int main(int argc, char** argv)
     // Cropping must use the movie bounds, not jump when captions appear.
     settings.blackBars.enabled = TRUE;
     Require(SUCCEEDED(backend.SetSettings(settings)), "enable automatic crop");
-    for (int i = 0; i < 20; ++i)
+    for (int i{0}; i < 20; ++i)
     {
         render(80);
         if (backend.BlackBars().measured && backend.BlackBars().protectingSubtitles)
+        {
             break;
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(30));
     }
     render(80);
-    Require(green(96, 72) > 180 && green(20, 72) < 8, "caption overlay with automatic crop");
+    Require((green(96, 72) > 180) && (green(20, 72) < 8), "caption overlay with automatic crop");
     settings.imagePosition = 0;
     Require(SUCCEEDED(backend.SetSettings(settings)), "centered automatic crop");
     render(80);
-    Require(green(96, 72) > 180 && green(96, 77) < 8,
+    Require((green(96, 72) > 180) && (green(96, 77) < 8),
             "centered automatic crop preserves original caption bottom padding");
     // On a 16:9 output the cropped movie leaves room for the original bar.
     // The bar's pixels still have to be rendered into that empty area.
-    for (int tvPosition : {0, 1, 2})
+    for (const int tvPosition : {0, 1, 2})
     {
         settings.imagePosition = tvPosition;
         Require(SUCCEEDED(backend.SetSettings(settings)), "TV image position");
         render(108);
-        Require(green(96, 100) > 180 && green(96, 106) < 8, "16:9 TV preserves captions and original bottom padding");
+        Require((green(96, 100) > 180) && (green(96, 106) < 8),
+                "16:9 TV preserves captions and original bottom padding");
     }
     settings.imagePosition = 2;
     Require(SUCCEEDED(backend.SetSettings(settings)), "restore top alignment");
     upload(true, true);
-    for (int i = 0; i < 18; ++i)
+    for (int i{0}; i < 18; ++i)
     {
         render(108);
         std::this_thread::sleep_for(std::chrono::milliseconds(30));
     }
-    for (int upperPosition : {0, 1, 2})
+    for (const int upperPosition : {0, 1, 2})
     {
         settings.imagePosition = upperPosition;
         Require(SUCCEEDED(backend.SetSettings(settings)), "top and bottom subtitle positions");
-        for (int height : {108, 80})
+        for (const int height : {108, 80})
         {
             render(height);
-            Require(green(96, 6) > 180 && green(96, 1) < 8,
+            Require((green(96, 6) > 180) && (green(96, 1) < 8),
                     "upper subtitle bar retains original top margin on TV and ultrawide");
-            Require(green(96, height - 8) > 180 && green(96, height - 2) < 8,
+            Require((green(96, height - 8) > 180) && (green(96, height - 2) < 8),
                     "both subtitle bars remain visible simultaneously");
         }
     }
     upload(true);
-    for (int i = 0; i < 18; ++i)
+    for (int i{0}; i < 18; ++i)
     {
         render(80);
         std::this_thread::sleep_for(std::chrono::milliseconds(30));
     }
     // HDR output also preserves the movie when compositing its SDR caption bar.
-    Require(SUCCEEDED(backend.RenderOffscreen(192, 80, pixels, true, 8, true)), "HDR subtitle composite");
+    Require(SUCCEEDED(backend.RenderOffscreen(192U, 80U, pixels, true, 8U, true)), "HDR subtitle composite");
     Require(green(96, 72) > green(20, 72) + 30, "HDR output retains caption contrast");
     upload(false);
-    for (int i = 0; i < 18 && backend.BlackBars().protectingSubtitles; ++i)
+    for (int i{0}; (i < 18) && backend.BlackBars().protectingSubtitles; ++i)
     {
         render(80);
         std::this_thread::sleep_for(std::chrono::milliseconds(30));
     }
     render(80);
-    Require(!backend.BlackBars().protectingSubtitles && green(20, 72) > 50,
+    Require(!backend.BlackBars().protectingSubtitles && (green(20, 72) > 50),
             "bar disappears without waiting for two-second crop stability");
     settings.blackBars.enabled = FALSE;
     settings.blackBars.keepSubtitles = FALSE;
@@ -316,12 +359,12 @@ int main(int argc, char** argv)
     frame.aspectX = 48;
     frame.aspectY = 19;
     frame.color = pl_color_space_bt709;
-    input.assign(192 * 76 * 3 / 2, 128);
-    std::fill(input.begin(), input.begin() + 192 * 76, uint8_t(110));
+    input.assign(192U * 76U * 3U / 2U, 128U);
+    std::fill(input.begin(), input.begin() + 192U * 76U, static_cast<std::uint8_t>(110U));
     insideFrame = false;
     backend.SetGeometry(RECT{}, RECT{});
     Require(SUCCEEDED(backend.Upload(frame, input.data(), input.size())), "bar-free upload");
-    for (int position : {0, 1, 2})
+    for (const int position : {0, 1, 2})
     {
         settings.imagePosition = position;
         Require(SUCCEEDED(backend.SetSettings(settings)), "bar-free settings");
@@ -341,28 +384,32 @@ int main(int argc, char** argv)
         config.blackBars.keepSubtitles = FALSE;
         config.blackBars.delay = 0;
         Require(SUCCEEDED(framed.SetSettings(config)), "video frame settings");
-        VideoFrame video = {};
+        VideoFrame video{};
         video.width = video.stride = 192;
         video.height = 108;
         video.aspectX = 16;
         video.aspectY = 9;
         video.color = pl_color_space_bt709;
-        std::vector<uint8_t> letterboxed(192 * 108 * 3 / 2, 128);
-        std::fill(letterboxed.begin(), letterboxed.begin() + 192 * 108, uint8_t(16));
-        for (int y = 27; y < 81; ++y)
-            std::fill_n(letterboxed.begin() + y * 192, 192, uint8_t(110));
-        Require(SUCCEEDED(framed.Upload(video, letterboxed.data(), letterboxed.size())), "letterboxed upload");
-        std::vector<uint8_t> out;
-        auto draw = [&](RECT player, int outputHeight = 300)
+        std::vector<std::uint8_t> letterboxed(192U * 108U * 3U / 2U, 128U);
+        std::fill(letterboxed.begin(), letterboxed.begin() + 192U * 108U, static_cast<std::uint8_t>(16U));
+        for (int y{27}; y < 81; ++y)
         {
-            framed.SetGeometry(RECT{}, player);
-            Require(SUCCEEDED(framed.RenderOffscreen(400, outputHeight, out, false, 8, true)), "video frame render");
-        };
-        auto picture = [&](int x, int y) { return out[(size_t(y) * 400 + x) * 4 + 1] > 50; };
+            std::fill_n(letterboxed.begin() + y * 192U, 192U, static_cast<std::uint8_t>(110U));
+        }
+        Require(SUCCEEDED(framed.Upload(video, letterboxed.data(), letterboxed.size())), "letterboxed upload");
+        std::vector<std::uint8_t> out;
+        const auto draw{[&](const RECT player, const int outputHeight = 300)
+                        {
+                            framed.SetGeometry(RECT{}, player);
+                            Require(SUCCEEDED(framed.RenderOffscreen(400U, outputHeight, out, false, 8U, true)),
+                                    "video frame render");
+                        }};
+        auto picture{[&](const int x, const int y)
+                     { return out[(static_cast<std::size_t>(y) * 400U + x) * 4U + 1U] > 50U; }};
         // Touch window from inside in a wide 400x150 window: the 16:9 video's
         // rectangle is 267x150; the cropped 32:9 picture fills the width.
-        const RECT inside = {67, 0, 334, 150}, outside = {-67, 0, 467, 300}, normal = {104, 96, 296, 204};
-        for (int i = 0; i < 20 && !framed.BlackBars().measured; ++i)
+        const RECT inside{67, 0, 334, 150}, outside{-67, 0, 467, 300}, normal{104, 96, 296, 204};
+        for (int i{0}; (i < 20) && !framed.BlackBars().measured; ++i)
         {
             draw(inside, 150);
             std::this_thread::sleep_for(std::chrono::milliseconds(30));
@@ -398,20 +445,22 @@ int main(int argc, char** argv)
         framed.SetHostWindowSize(400, 150);
         draw(inside, 150);
         framed.SetGeometry(RECT{}, outside);
-        Require(SUCCEEDED(framed.RenderOffscreen(400, 150, out, false, 8, true)), "rectangle before window size");
+        Require(SUCCEEDED(framed.RenderOffscreen(400U, 150U, out, false, 8U, true)), "rectangle before window size");
         Require(picture(20, 30), "a new rectangle before its window size keeps cropping");
         framed.SetHostWindowSize(400, 300);
-        Require(SUCCEEDED(framed.RenderOffscreen(400, 150, out, false, 8, true)), "window size before the area");
+        Require(SUCCEEDED(framed.RenderOffscreen(400U, 150U, out, false, 8U, true)), "window size before the area");
         Require(picture(20, 30), "a drawing area of the old size keeps cropping");
-        Require(SUCCEEDED(framed.RenderOffscreen(400, 300, out, false, 8, true)), "area of the new size");
+        Require(SUCCEEDED(framed.RenderOffscreen(400U, 300U, out, false, 8U, true)), "area of the new size");
         Require(picture(200, 80) && picture(200, 220) && !picture(200, 40),
                 "the new size decides: touch window from outside draws the whole video");
-        puts("PASS video frames with Crop Black Bars: inside crops; outside, normal size and stretch use the "
-             "player's rectangle");
+        std::puts("PASS video frames with Crop Black Bars: inside crops; outside, normal size and stretch use the "
+                  "player's rectangle");
     }
     if (argc == 2)
-        for (int actualPosition : {2, 0, 1})
-            for (int outputHeight : {1440, 1080})
+    {
+        for (const int actualPosition : {2, 0, 1})
+        {
+            for (const int outputHeight : {1440, 1080})
             {
                 PlaceboBackend full;
                 RenderSettings config;
@@ -427,40 +476,48 @@ int main(int argc, char** argv)
                 video.aspectX = 16;
                 video.aspectY = 9;
                 video.color = pl_color_space_bt709;
-                std::vector<uint8_t> decoded(1920 * 1080 * 3 / 2);
+                std::vector<std::uint8_t> decoded(1920U * 1080U * 3U / 2U);
                 std::ifstream file(argv[1], std::ios::binary);
                 file.read(reinterpret_cast<char*>(decoded.data()), decoded.size());
-                Require(bool(file), "read decoded real clip");
+                Require(static_cast<bool>(file), "read decoded real clip");
                 Require(SUCCEEDED(full.Upload(video, decoded.data(), decoded.size())), "real clip upload");
-                const int outputWidth = outputHeight == 1440 ? 3440 : 1920;
-                std::vector<uint8_t> result;
-                for (int i = 0; i < 24; ++i)
+                const int outputWidth{(outputHeight == 1440) ? 3440 : 1920};
+                std::vector<std::uint8_t> result;
+                for (int i{0}; i < 24; ++i)
                 {
                     Require(SUCCEEDED(full.RenderOffscreen(outputWidth, outputHeight, result)),
                             "real clip ultrawide render");
                     if (full.BlackBars().measured && full.BlackBars().protectingSubtitles)
+                    {
                         break;
+                    }
                     std::this_thread::sleep_for(std::chrono::milliseconds(30));
                 }
                 Require(full.BlackBars().measured && full.BlackBars().protectingSubtitles, "real clip captions found");
-                int lastText = 0;
-                for (int y = outputHeight - 190; y < outputHeight; ++y)
-                    for (int x = outputWidth / 5; x < outputWidth * 4 / 5; ++x)
+                int lastText{0};
+                for (int y{outputHeight - 190}; y < outputHeight; ++y)
+                {
+                    for (int x{outputWidth / 5}; x < ((outputWidth * 4) / 5); ++x)
                     {
-                        const auto* pixel = result.data() + (size_t(y) * outputWidth + x) * 4;
-                        if (pixel[0] > 200 && pixel[1] > 200 && pixel[2] > 200)
+                        const auto* const pixel{result.data() + (static_cast<std::size_t>(y) * outputWidth + x) * 4U};
+                        if ((pixel[0] > 200) && (pixel[1] > 200) && (pixel[2] > 200))
+                        {
                             lastText = y;
+                        }
                     }
-                const int margin = outputHeight - 1 - lastText;
+                }
+                const int margin{outputHeight - 1 - lastText};
                 std::printf("Real clip position %d: last caption row %d, margin %d at %dx%d\n",
                             actualPosition,
                             lastText,
                             margin,
                             outputWidth,
                             outputHeight);
-                Require(lastText > outputHeight - 120 && margin >= (outputHeight == 1440 ? 60 : 30),
+                Require((lastText > outputHeight - 120) && (margin >= (outputHeight == 1440 ? 60 : 30)),
                         "real clip preserves TV and ultrawide caption bottom margins");
             }
-    puts(
-        "PASS image position: GPU pixels with and without encoded bars, original subtitle bar overlay, disable/reset, rotations, saved settings and INI compatibility");
+        }
+    }
+    std::puts("PASS image position: GPU pixels with and without encoded bars, original subtitle bar overlay, "
+              "disable/reset, rotations, saved settings and INI compatibility");
 }

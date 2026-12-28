@@ -1,32 +1,44 @@
 #pragma once
+
+// libplacebo options for the given renderer settings. Playback and the
+// quality measurement share this, so measured costs match playback.
+
 #include "Renderer/Backend.h"
 #include "Renderer/RendererExtras.h"
 #include "Settings/ColorMappingSettings.h"
 #include "Settings/ScalingSettings.h"
 #include "Settings/SettingsChoices.h"
+
 #include <algorithm>
+#include <array>
 #include <iterator>
 
-// libplacebo options for the given renderer settings. Playback and the
-// quality measurement share this, so measured costs match playback.
-inline HRESULT BuildRenderOptions(pl_options options, const RenderSettings& settings)
+[[nodiscard]] inline HRESULT BuildRenderOptions(const pl_options options, const RenderSettings& settings)
 {
     pl_options_reset(options, &pl_render_default_params);
     if (!settings.scaling)
     {
         if (!pl_options_set_str(options, "upscaler", settings.upscaler.c_str()) ||
             !pl_options_set_str(options, "downscaler", settings.downscaler.c_str()))
+        {
             return E_INVALIDARG;
-        if (settings.chromaUpscaler != "auto" &&
+        }
+        if ((settings.chromaUpscaler != "auto") &&
             !pl_options_set_str(options, "plane_upscaler", settings.chromaUpscaler.c_str()))
+        {
             return E_INVALIDARG;
+        }
     }
     else if (!ApplyScaling(options, *settings.scaling))
+    {
         return E_INVALIDARG;
+    }
     if (settings.toneMapping != "auto")
     {
         if (!pl_options_set_str(options, "tone_mapping", settings.toneMapping.c_str()))
+        {
             return E_INVALIDARG;
+        }
         options->params.color_map_params = &options->color_map_params;
     }
     options->peak_detect_params = pl_peak_detect_default_params;
@@ -39,7 +51,9 @@ inline HRESULT BuildRenderOptions(pl_options options, const RenderSettings& sett
     options->peak_detect_params.allow_delayed = settings.allowDelayedPeak;
     if (settings.gamutMapping &&
         !pl_options_set_str(options, "gamut_mapping", GamutChoices[settings.gamutMapping].name))
+    {
         return E_INVALIDARG;
+    }
     options->color_map_params.contrast_recovery = settings.contrastRecovery;
     options->color_map_params.contrast_smoothness = settings.contrastSmoothness;
     options->color_map_params.tone_constants.knee_adaptation = settings.kneeAdaptation;
@@ -53,17 +67,19 @@ inline HRESULT BuildRenderOptions(pl_options options, const RenderSettings& sett
     options->color_map_params.show_clipping = settings.showClipping;
     options->params.color_map_params = &options->color_map_params;
     if (!ApplyMappingOverrides(options, settings.colorMapping))
+    {
         return E_INVALIDARG;
+    }
     if (!settings.scaling)
     {
         options->params.antiringing_strength = settings.antiringing;
-        if (settings.upscalerBlur > 0 && options->params.upscaler && options->params.upscaler->kernel)
+        if ((settings.upscalerBlur > 0) && options->params.upscaler && options->params.upscaler->kernel)
         {
             options->upscaler = *options->params.upscaler;
             options->upscaler.blur = settings.upscalerBlur;
             options->params.upscaler = &options->upscaler;
         }
-        if (settings.downscalerBlur > 0 && options->params.downscaler && options->params.downscaler->kernel)
+        if ((settings.downscalerBlur > 0) && options->params.downscaler && options->params.downscaler->kernel)
         {
             options->downscaler = *options->params.downscaler;
             options->downscaler.blur = settings.downscalerBlur;
@@ -77,26 +93,32 @@ inline HRESULT BuildRenderOptions(pl_options options, const RenderSettings& sett
     options->deband_params.grain = settings.debandGrain;
     options->params.deband_params = settings.deband ? &options->deband_params : nullptr;
     options->dither_params = pl_dither_default_params;
-    const pl_dither_method methods[] = {PL_DITHER_BLUE_NOISE, PL_DITHER_ORDERED_FIXED, PL_DITHER_WHITE_NOISE};
+    const std::array<pl_dither_method, 3U> methods{
+        PL_DITHER_BLUE_NOISE, PL_DITHER_ORDERED_FIXED, PL_DITHER_WHITE_NOISE};
     if (settings.ditherMethod < 3)
-        options->dither_params.method = methods[settings.ditherMethod];
+    {
+        options->dither_params.method = methods[static_cast<std::size_t>(settings.ditherMethod)];
+    }
     options->dither_params.temporal = settings.ditherTemporal;
     options->params.dither_params = settings.ditherMethod == 3 ? nullptr : &options->dither_params;
     // After Off come the error diffusion kernels. libplacebo uses the ordinary
     // dither above where a kernel does not fit the GPU's compute memory.
-    static const pl_error_diffusion_kernel* const kernels[] = {&pl_error_diffusion_simple,
-                                                               &pl_error_diffusion_false_fs,
-                                                               &pl_error_diffusion_sierra_lite,
-                                                               &pl_error_diffusion_floyd_steinberg,
-                                                               &pl_error_diffusion_atkinson,
-                                                               &pl_error_diffusion_jarvis_judice_ninke,
-                                                               &pl_error_diffusion_stucki,
-                                                               &pl_error_diffusion_burkes,
-                                                               &pl_error_diffusion_sierra2,
-                                                               &pl_error_diffusion_sierra3};
+    static const std::array<const pl_error_diffusion_kernel*, 10U> kernels{&pl_error_diffusion_simple,
+                                                                           &pl_error_diffusion_false_fs,
+                                                                           &pl_error_diffusion_sierra_lite,
+                                                                           &pl_error_diffusion_floyd_steinberg,
+                                                                           &pl_error_diffusion_atkinson,
+                                                                           &pl_error_diffusion_jarvis_judice_ninke,
+                                                                           &pl_error_diffusion_stucki,
+                                                                           &pl_error_diffusion_burkes,
+                                                                           &pl_error_diffusion_sierra2,
+                                                                           &pl_error_diffusion_sierra3};
     static_assert(std::size(DitherChoices) == 4 + std::size(kernels));
-    options->params.error_diffusion = settings.ditherMethod > 3 ? kernels[settings.ditherMethod - 4] : nullptr;
+    options->params.error_diffusion =
+        settings.ditherMethod > 3 ? kernels[static_cast<std::size_t>(settings.ditherMethod - 4)] : nullptr;
     if (!ApplyExtras(options, settings.extras))
+    {
         return E_INVALIDARG;
+    }
     return S_OK;
 }

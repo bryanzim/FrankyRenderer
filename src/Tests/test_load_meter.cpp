@@ -2,28 +2,30 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+
 #include "Renderer/LoadMeter.h"
+
 #include <cstdio>
 
 namespace
 {
-int failures = 0;
+int failures{0};
 
-void Expect(bool ok, const char* what)
+void Expect(const bool ok, const char* const what)
 {
     if (!ok)
     {
         std::printf("FAIL %s\n", what);
-        failures++;
+        ++failures;
     }
 }
 
-void Expect(const std::wstring& got, const std::wstring& want, const char* what)
+void Expect(const std::wstring& got, const std::wstring& want, const char* const what)
 {
     if (got != want)
     {
         std::wprintf(L"FAIL %hs: got \"%ls\", want \"%ls\"\n", what, got.c_str(), want.c_str());
-        failures++;
+        ++failures;
     }
 }
 } // namespace
@@ -35,9 +37,9 @@ int main()
     Expect(LoadMeter::CpuPercent(1, 0, 16) < 0, "no time passed");
     Expect(LoadMeter::CpuPercent(10'000'000, 1'000'000, 4) == 100, "CPU clamped");
 
-    const std::wstring a = L"pid_42_luid_0x00000000_0x0000D1A3_phys_0_eng_";
-    const std::wstring b = L"pid_42_luid_0x00000000_0x0000E000_phys_0_eng_";
-    const std::vector<std::pair<std::wstring, double>> engines = {
+    const std::wstring a{L"pid_42_luid_0x00000000_0x0000D1A3_phys_0_eng_"};
+    const std::wstring b{L"pid_42_luid_0x00000000_0x0000E000_phys_0_eng_"};
+    const std::vector<std::pair<std::wstring, double>> engines{
         {a + L"0_engtype_3D", 12},
         {a + L"1_engtype_3D", 6}, // a second 3D engine on the same GPU adds up
         {a + L"4_engtype_VideoDecode", 9.6},
@@ -46,8 +48,9 @@ int main()
         {L"pid_420_luid_0x00000000_0x0000D1A3_phys_0_eng_0_engtype_3D", 80}, // another process
         {L"pid_7_luid_0x00000000_0x0000D1A3_phys_0_eng_0_engtype_3D", 50},
     };
-    const auto gpu = LoadMeter::Aggregate(engines, 42);
-    Expect(gpu.valid && gpu.threeD == 18 && std::abs(gpu.decode - 9.6) < 1e-9 && gpu.processing < 0, "own engines");
+    auto gpu{LoadMeter::Aggregate(engines, 42)};
+    Expect(gpu.valid && (gpu.threeD == 18) && (std::abs(gpu.decode - 9.6) < 1e-9) && (gpu.processing < 0),
+           "own engines");
     Expect(!LoadMeter::Aggregate(engines, 43).valid, "process without GPU work");
     Expect(LoadMeter::Aggregate({{a + L"0_engtype_3D", 70}, {a + L"1_engtype_3D", 60}}, 42).threeD == 100,
            "GPU clamped");
@@ -69,13 +72,13 @@ int main()
     // The live meter: nothing while hidden, a CPU value soon after it is shown.
     {
         LoadMeter::Meter meter;
-        Sleep(400);
+        ::Sleep(400);
         Expect(meter.Latest().empty(), "idle while hidden");
         meter.SetActive(true);
         std::wstring text;
-        for (int i = 0; i < 40 && text.empty(); i++)
+        for (int i{0}; (i < 40) && text.empty(); ++i)
         {
-            Sleep(100);
+            ::Sleep(100);
             text = meter.Latest();
         }
         std::wprintf(L"live: %ls\n", text.c_str());
@@ -85,7 +88,9 @@ int main()
     }
 
     if (failures)
+    {
         return 1;
+    }
     std::puts("PASS load meter: CPU share, GPU engines per process, text, live sampling");
     return 0;
 }

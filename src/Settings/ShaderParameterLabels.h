@@ -1,8 +1,9 @@
 #pragma once
-#include <string>
-#include <cstring>
 
-inline std::wstring ShaderParameterLabel(const char* key)
+#include <cstring>
+#include <string>
+
+[[nodiscard]] inline std::wstring ShaderParameterLabel(const char* const key)
 {
     struct Label
     {
@@ -43,13 +44,23 @@ inline std::wstring ShaderParameterLabel(const char* key)
                           Label{"THR_MAX", L"Maximum Threshold"},
                           Label{"THR_MID", L"Middle Threshold"},
                           Label{"THR_ALL", L"Combined Threshold"}})
-        if (!strcmp(key, p.key))
+    {
+        if (!std::strcmp(key, p.key))
+        {
             return p.text;
+        }
+    }
     std::wstring s;
-    for (const char* p = key; *p; p++)
-        s += wchar_t(static_cast<unsigned char>(*p));
+    for (const char* p{key}; *p; ++p)
+    {
+        s += static_cast<wchar_t>(static_cast<unsigned char>(*p));
+    }
     for (auto& c : s)
+    {
         if (c == L'_')
+        {
             c = L' ';
+        }
+    }
     return s;
 }

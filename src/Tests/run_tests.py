@@ -194,6 +194,7 @@ def main():
     key = r'Software\PlaceboRendererTest_' + uuid.uuid4().hex
     env = os.environ.copy()
     env['PLACEBO_RENDERER_TEST_ROOT'] = key
+    env.pop('PLACEBO_RENDERER_TEST_INI', None)
     if replay_settings:
         env['PLACEBO_RENDERER_TEST_INI'] = str(replay_settings)
     if options.warp:
@@ -232,7 +233,17 @@ def main():
         print('Native test PID', process.pid, flush=True)
         timed_out = False
         try:
-            timeout = 6 if options.flush_race else 90 if options.test == 'test_quality_benchmark' else 60 if options.hiccup else 35
+            timeout = 35
+            if options.flush_race:
+                timeout = 6
+            elif options.hiccup:
+                timeout = 60
+            elif options.test == 'test_quality_benchmark':
+                # Several 4K measurements, including ArtCNN and Smooth Motion.
+                timeout = 480
+            elif options.test == 'test_tonal':
+                # Two GPU passes: grading, then live tone controls with SSimDownscaler.
+                timeout = 180
             if options.test == 'test_resize_shaders':
                 # Cold shader compiles (ArtCNN) on the worker, twice.
                 timeout = 240

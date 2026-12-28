@@ -1,6 +1,8 @@
 #include "Renderer/PixelLayout.h"
 
-PixelLayout Layout(PixelFormat format)
+#include <cstddef>
+
+[[nodiscard]] PixelLayout Layout(const PixelFormat format)
 {
     PixelLayout p;
     switch (format)
@@ -88,14 +90,18 @@ PixelLayout Layout(PixelFormat format)
         p.packing = PixelPacking::Planar;
         p.planes = 3;
         p.bytes = 2;
-        p.depth =
-            (format == PixelFormat::YUV420P10 || format == PixelFormat::YUV422P10 || format == PixelFormat::YUV444P10)
-                ? 10
-                : 16;
-        if (format == PixelFormat::YUV422P10 || format == PixelFormat::YUV422P16)
+        p.depth = ((format == PixelFormat::YUV420P10) || (format == PixelFormat::YUV422P10) ||
+                   (format == PixelFormat::YUV444P10))
+                      ? 10
+                      : 16;
+        if ((format == PixelFormat::YUV422P10) || (format == PixelFormat::YUV422P16))
+        {
             p.chromaY = 0;
-        if (format == PixelFormat::YUV444P10 || format == PixelFormat::YUV444P16)
+        }
+        if ((format == PixelFormat::YUV444P10) || (format == PixelFormat::YUV444P16))
+        {
             p.chromaX = p.chromaY = 0;
+        }
         p.name = p.chromaY   ? (p.depth == 10 ? "420P10" : "420P16")
                  : p.chromaX ? (p.depth == 10 ? "422P10" : "422P16")
                              : (p.depth == 10 ? "444P10" : "444P16");
@@ -122,7 +128,7 @@ PixelLayout Layout(PixelFormat format)
         p.packing = PixelPacking::Packed422;
         p.planes = 2;
         p.chromaY = 0;
-        p.bytes = (format == PixelFormat::Y210 || format == PixelFormat::Y216) ? 2 : 1;
+        p.bytes = ((format == PixelFormat::Y210) || (format == PixelFormat::Y216)) ? 2 : 1;
         p.depth = format == PixelFormat::Y210 ? 10 : format == PixelFormat::Y216 ? 16 : 8;
         p.shift = format == PixelFormat::Y210 ? 6 : 0;
         p.vu = format == PixelFormat::UYVY;
@@ -137,12 +143,14 @@ PixelLayout Layout(PixelFormat format)
         p.rgb = true;
         p.planes = 1;
         p.chromaX = p.chromaY = 0;
-        p.bytes =
-            (format == PixelFormat::RGB48 || format == PixelFormat::BGR48 || format == PixelFormat::BGRA64) ? 2 : 1;
+        p.bytes = ((format == PixelFormat::RGB48) || (format == PixelFormat::BGR48) || (format == PixelFormat::BGRA64))
+                      ? 2
+                      : 1;
         p.depth = p.bytes * 8;
-        p.alpha = format == PixelFormat::BGRA32 || format == PixelFormat::BGRA64;
+        p.alpha = (format == PixelFormat::BGRA32) || (format == PixelFormat::BGRA64);
         p.channels =
-            (format == PixelFormat::BGR24 || format == PixelFormat::RGB48 || format == PixelFormat::BGR48) ? 3 : 4;
+            ((format == PixelFormat::BGR24) || (format == PixelFormat::RGB48) || (format == PixelFormat::BGR48)) ? 3
+                                                                                                                 : 4;
         p.vu = format != PixelFormat::RGB48;
         p.name = format == PixelFormat::BGR24    ? "RGB24"
                  : format == PixelFormat::BGRX32 ? "RGB32"
@@ -177,28 +185,40 @@ PixelLayout Layout(PixelFormat format)
     return p;
 }
 
-int MinimumStride(PixelFormat format, int width)
+[[nodiscard]] int MinimumStride(const PixelFormat format, const int width)
 {
-    auto p = Layout(format);
-    int stride = width * p.bytes;
+    const auto p{Layout(format)};
+    int stride{width * p.bytes};
     if (format == PixelFormat::Y410)
+    {
         return width * 4;
+    }
     if (p.packing == PixelPacking::Packed422)
+    {
         stride *= 2;
-    if (p.packing == PixelPacking::PackedRGB || p.packing == PixelPacking::Packed444)
+    }
+    if ((p.packing == PixelPacking::PackedRGB) || (p.packing == PixelPacking::Packed444))
+    {
         stride *= p.channels;
-    if (format == PixelFormat::BGR24 || format == PixelFormat::BGRX32 || format == PixelFormat::BGRA32)
+    }
+    if ((format == PixelFormat::BGR24) || (format == PixelFormat::BGRX32) || (format == PixelFormat::BGRA32))
+    {
         stride = (stride + 3) & ~3;
+    }
     return stride;
 }
 
-size_t ImageBytes(PixelFormat format, int stride, int height)
+[[nodiscard]] std::size_t ImageBytes(const PixelFormat format, const int stride, const int height)
 {
-    auto p = Layout(format);
-    size_t size = static_cast<size_t>(stride) * height;
+    const auto p{Layout(format)};
+    std::size_t size{static_cast<std::size_t>(stride) * height};
     if (p.packing == PixelPacking::SemiPlanar)
-        size += static_cast<size_t>(stride) * (height >> p.chromaY);
+    {
+        size += static_cast<std::size_t>(stride) * (height >> p.chromaY);
+    }
     else if (p.packing == PixelPacking::Planar)
-        size += 2 * static_cast<size_t>(stride >> p.chromaX) * (height >> p.chromaY);
+    {
+        size += 2U * static_cast<std::size_t>(stride >> p.chromaX) * (height >> p.chromaY);
+    }
     return size;
 }

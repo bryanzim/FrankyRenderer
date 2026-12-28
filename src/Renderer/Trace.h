@@ -1,77 +1,93 @@
 #pragma once
-#include <windows.h>
-#include <cstdio>
+
+#pragma comment(lib, "advapi32.lib")
+
+#ifdef _WIN32
+#include <Windows.h>
+#endif
+
+#include <array>
 #include <cstdarg>
+#include <cstdio>
 #include <functional>
 #include <mutex>
 #include <string>
 #include <vector>
 
-#pragma comment(lib, "advapi32.lib")
-
 namespace Diagnostics
 {
-inline std::wstring SettingsKey()
+[[nodiscard]] inline std::wstring SettingsKey()
 {
-    wchar_t test[512];
-    const auto size = GetEnvironmentVariableW(L"PLACEBO_RENDERER_TEST_ROOT", test, 512);
-    return size && size < 512 ? test : L"Software\\PlaceboRenderer";
+    std::array<wchar_t, 512U> test{};
+    const auto size{
+        ::GetEnvironmentVariableW(L"PLACEBO_RENDERER_TEST_ROOT", test.data(), static_cast<DWORD>(test.size()))};
+    return size && (size < test.size()) ? test.data() : L"Software\\PlaceboRenderer";
 }
 
-inline constexpr wchar_t ArmedValue[] = L"DiagnosticLogNextStart";
+inline const constexpr wchar_t* ArmedValue{L"DiagnosticLogNextStart"};
 
-inline bool Armed()
+[[nodiscard]] inline bool Armed()
 {
-    DWORD value = 0, size = sizeof(value);
-    return RegGetValueW(
-               HKEY_CURRENT_USER, SettingsKey().c_str(), ArmedValue, RRF_RT_REG_DWORD, nullptr, &value, &size) ==
-               ERROR_SUCCESS &&
-           value == 1;
+    DWORD value{0U}, size{sizeof(value)};
+    return (::RegGetValueW(
+                HKEY_CURRENT_USER, SettingsKey().c_str(), ArmedValue, RRF_RT_REG_DWORD, nullptr, &value, &size) ==
+            ERROR_SUCCESS) &&
+           (value == 1U);
 }
 
-inline void SetArmed(bool armed)
+inline void SetArmed(const bool armed)
 {
     HKEY key;
-    if (RegCreateKeyExW(
+    if (::RegCreateKeyExW(
             HKEY_CURRENT_USER, SettingsKey().c_str(), 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr) !=
         ERROR_SUCCESS)
+    {
         return;
-    const DWORD value = 1;
+    }
+    DWORD value{1U};
     if (armed)
-        RegSetValueExW(key, ArmedValue, 0, REG_DWORD, reinterpret_cast<const BYTE*>(&value), sizeof(value));
+    {
+        ::RegSetValueExW(key, ArmedValue, 0U, REG_DWORD, reinterpret_cast<const BYTE*>(&value), sizeof(value));
+    }
     else
-        RegDeleteValueW(key, ArmedValue);
-    RegCloseKey(key);
+    {
+        ::RegDeleteValueW(key, ArmedValue);
+    }
+    ::RegCloseKey(key);
 }
 
 // One switch-on covers one start of the player, also if it crashes.
-inline bool ConsumeArmed()
+[[nodiscard]] inline bool ConsumeArmed()
 {
     if (!Armed())
+    {
         return false;
+    }
     SetArmed(false);
     return true;
 }
 
-inline std::wstring LogFile(const wchar_t* name = L"FrankyRenderer.log")
+[[nodiscard]] inline std::wstring LogFile(const wchar_t* const name = L"FrankyRenderer.log")
 {
-    wchar_t folder[MAX_PATH] = {};
-    const DWORD count = GetEnvironmentVariableW(L"LOCALAPPDATA", folder, MAX_PATH);
-    if (!count || count >= MAX_PATH)
+    std::array<wchar_t, MAX_PATH> folder{};
+    const DWORD count{::GetEnvironmentVariableW(L"LOCALAPPDATA", folder.data(), static_cast<DWORD>(folder.size()))};
+    if (!count || (count >= folder.size()))
+    {
         return {};
-    std::wstring path = std::wstring(folder) + L"\\FrankyRenderer";
-    CreateDirectoryW(path.c_str(), nullptr);
+    }
+    const std::wstring path{std::wstring(folder.data()) + L"\\FrankyRenderer"};
+    ::CreateDirectoryW(path.c_str(), nullptr);
     return path + L"\\" + name;
 }
 
 // What the playing renderer reports for the bug report.
-inline std::mutex& LiveLock()
+[[nodiscard]] inline std::mutex& LiveLock()
 {
     static std::mutex lock;
     return lock;
 }
 
-inline std::function<std::wstring()>& LiveSource()
+[[nodiscard]] inline std::function<std::wstring()>& LiveSource()
 {
     static std::function<std::wstring()> source;
     return source;
@@ -83,81 +99,100 @@ inline void SetLive(std::function<std::wstring()> source)
     LiveSource() = std::move(source);
 }
 
-inline std::wstring LiveText()
+[[nodiscard]] inline std::wstring LiveText()
 {
     std::lock_guard guard(LiveLock());
     return LiveSource() ? LiveSource()() : std::wstring();
 }
-}
+} // namespace Diagnostics
 
 // Explicit opt-in only: nothing is recorded unless the user switched on
 // Diagnostic Log for this start, or PLACEBO_RENDERER_DEBUG_LOG=1 is set.
 // No frame polling or network activity.
-inline bool TraceEnabled()
+[[nodiscard]] inline bool TraceEnabled()
 {
-    static const bool enabled = []()
-    {
-        if (GetEnvironmentVariableW(L"PLACEBO_RENDERER_TEST_ROOT", nullptr, 0))
-            return false;
-        wchar_t value[2] = {};
-        if (GetEnvironmentVariableW(L"PLACEBO_RENDERER_DEBUG_LOG", value, 2) == 1 && value[0] == L'1')
+    static const bool enabled{
+        []()
+        {
+            if (::GetEnvironmentVariableW(L"PLACEBO_RENDERER_TEST_ROOT", nullptr, 0))
+            {
+                return false;
+            }
+            std::array<wchar_t, 2U> value{};
+            if ((::GetEnvironmentVariableW(
+                     L"PLACEBO_RENDERER_DEBUG_LOG", value.data(), static_cast<DWORD>(value.size())) == 1U) &&
+                (value[0U] == L'1'))
+            {
+                return true;
+            }
+            if (!Diagnostics::ConsumeArmed())
+            {
+                return false;
+            }
+            // A report describes this session alone.
+            ::DeleteFileW(Diagnostics::LogFile().c_str());
+            ::DeleteFileW(Diagnostics::LogFile(L"FrankyRenderer.old.log").c_str());
             return true;
-        if (!Diagnostics::ConsumeArmed())
-            return false;
-        // A report describes this session alone.
-        DeleteFileW(Diagnostics::LogFile().c_str());
-        DeleteFileW(Diagnostics::LogFile(L"FrankyRenderer.old.log").c_str());
-        return true;
-    }();
+        }()};
     return enabled;
 }
 
-inline void Trace(const char* format, ...)
+inline void Trace(const char* const format, ...)
 {
     if (!TraceEnabled())
+    {
         return;
+    }
     static std::mutex lock;
     std::lock_guard guard(lock);
-    const auto path = Diagnostics::LogFile();
+    const auto path{Diagnostics::LogFile()};
     if (path.empty())
+    {
         return;
-    FILE* file = nullptr;
-    if (_wfopen_s(&file, path.c_str(), L"ab") || !file)
+    }
+    FILE* file{nullptr};
+    if (::_wfopen_s(&file, path.c_str(), L"ab") || !file)
+    {
         return;
+    }
     // Two files of 4 MB at most, so a long session cannot fill the disk.
     _fseeki64(file, 0, SEEK_END);
     if (_ftelli64(file) > 4 * 1024 * 1024)
     {
-        fclose(file);
+        std::fclose(file);
         MoveFileExW(path.c_str(), Diagnostics::LogFile(L"FrankyRenderer.old.log").c_str(), MOVEFILE_REPLACE_EXISTING);
         file = nullptr;
-        if (_wfopen_s(&file, path.c_str(), L"ab") || !file)
+        if (::_wfopen_s(&file, path.c_str(), L"ab") || !file)
+        {
             return;
+        }
     }
     SYSTEMTIME now;
-    GetLocalTime(&now);
-    fprintf(file,
-            "%04u-%02u-%02u %02u:%02u:%02u.%03u PID=%lu ",
-            now.wYear,
-            now.wMonth,
-            now.wDay,
-            now.wHour,
-            now.wMinute,
-            now.wSecond,
-            now.wMilliseconds,
-            GetCurrentProcessId());
+    ::GetLocalTime(&now);
+    std::fprintf(file,
+                 "%04u-%02u-%02u %02u:%02u:%02u.%03u PID=%lu ",
+                 now.wYear,
+                 now.wMonth,
+                 now.wDay,
+                 now.wHour,
+                 now.wMinute,
+                 now.wSecond,
+                 now.wMilliseconds,
+                 ::GetCurrentProcessId());
     va_list args;
     va_start(args, format);
     vfprintf(file, format, args);
     va_end(args);
     fputc('\n', file);
-    fclose(file);
+    std::fclose(file);
 }
 
-inline void TraceInterface(const char* object, REFIID id)
+inline void TraceInterface(const char* const object, REFIID id)
 {
     if (!TraceEnabled())
+    {
         return;
+    }
 
     struct Seen
     {
@@ -167,17 +202,19 @@ inline void TraceInterface(const char* object, REFIID id)
 
     static std::mutex mutex;
     static std::vector<Seen> seen;
-    bool fresh = false;
+    bool fresh{false};
     {
         std::lock_guard guard(mutex);
-        bool found = false;
-        for (const auto& entry : seen)
-            if (entry.object == object && entry.id == id)
+        bool found{false};
+        for (auto& entry : seen)
+        {
+            if ((entry.object == object) && (entry.id == id))
             {
                 found = true;
                 break;
             }
-        if (!found && seen.size() < 80)
+        }
+        if (!found && (seen.size() < 80))
         {
             seen.push_back({object, id});
             fresh = true;
@@ -185,8 +222,8 @@ inline void TraceInterface(const char* object, REFIID id)
     }
     if (fresh)
     {
-        wchar_t text[40] = {};
-        StringFromGUID2(id, text, 40);
-        Trace("Interface query on %s: %ls", object, text);
+        std::array<wchar_t, 40U> text{};
+        ::StringFromGUID2(id, text.data(), static_cast<int>(text.size()));
+        Trace("Interface query on %s: %ls", object, text.data());
     }
 }

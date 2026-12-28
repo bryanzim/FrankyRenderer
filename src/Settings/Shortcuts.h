@@ -1,41 +1,50 @@
 #pragma once
-#include "Settings/Settings.h"
-#include "Settings/DisplayProfiles.h"
-#include "Settings/ContentProfiles.h"
-#include <windows.h>
-#include <algorithm>
-#include <array>
-#include <atomic>
-#include <cstdio>
-#include <mutex>
-#include <string>
 
 // Keyboard shortcuts for the playing video. One combination per action, the
 // same for every display and profile, stored in HKCU\...\Shortcuts; a
 // profile's own key is stored in that profile. Only Ctrl+J (statistics) is
 // assigned by default: the players use most keys.
+
+#include "Settings/ContentProfiles.h"
+#include "Settings/DisplayProfiles.h"
+#include "Settings/Settings.h"
+
+#ifdef _WIN32
+#include <Windows.h>
+#endif
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cwchar>
+#include <mutex>
+#include <string>
+
 namespace Shortcuts
 {
 // A combination: virtual key in the low word, modifiers above.
 enum : DWORD
 {
-    Ctrl = 1u << 16,
-    Alt = 1u << 17,
-    Shift = 1u << 18,
+    Ctrl = 1U << 16,
+    Alt = 1U << 17,
+    Shift = 1U << 18,
 };
 
-inline DWORD Combo(UINT key, bool ctrl, bool alt, bool shift)
+[[nodiscard]] inline DWORD Combo(const UINT key, const bool ctrl, const bool alt, const bool shift)
 {
-    return (key & 0xffff) | (ctrl ? Ctrl : 0) | (alt ? Alt : 0) | (shift ? Shift : 0);
+    return (key & 0xffffU) | (ctrl ? Ctrl : 0U) | (alt ? Alt : 0U) | (shift ? Shift : 0U);
 }
 
-inline UINT Key(DWORD combo)
+[[nodiscard]] inline UINT Key(const DWORD combo)
 {
-    return combo & 0xffff;
+    return combo & 0xffffU;
 }
 
 // Keys that only modify another key cannot be a shortcut on their own.
-inline bool ModifierKey(UINT key)
+[[nodiscard]] inline bool ModifierKey(const UINT key)
 {
     switch (key)
     {
@@ -58,14 +67,20 @@ inline bool ModifierKey(UINT key)
     return false;
 }
 
-inline std::wstring KeyName(UINT key)
+[[nodiscard]] inline std::wstring KeyName(const UINT key)
 {
-    if ((key >= '0' && key <= '9') || (key >= 'A' && key <= 'Z'))
-        return std::wstring(1, wchar_t(key));
-    if (key >= VK_F1 && key <= VK_F24)
-        return L"F" + std::to_wstring(key - VK_F1 + 1);
-    if (key >= VK_NUMPAD0 && key <= VK_NUMPAD9)
+    if (((key >= '0') && (key <= '9')) || ((key >= 'A') && (key <= 'Z')))
+    {
+        return std::wstring(1U, static_cast<wchar_t>(key));
+    }
+    if ((key >= VK_F1) && (key <= VK_F24))
+    {
+        return L"F" + std::to_wstring(key - VK_F1 + 1U);
+    }
+    if ((key >= VK_NUMPAD0) && (key <= VK_NUMPAD9))
+    {
         return L"Num " + std::to_wstring(key - VK_NUMPAD0);
+    }
     switch (key)
     {
     case VK_LEFT:
@@ -108,31 +123,43 @@ inline std::wstring KeyName(UINT key)
         return L"Num .";
     }
     // Punctuation follows the keyboard layout, e.g. "+" or "#".
-    if (const UINT character = MapVirtualKeyW(key, MAPVK_VK_TO_CHAR) & 0xffff; character > 32)
-        return std::wstring(1, wchar_t(character));
-    wchar_t name[64] = {};
-    const LONG scan = LONG(MapVirtualKeyW(key, MAPVK_VK_TO_VSC)) << 16;
-    if (scan && GetKeyNameTextW(scan, name, 64) > 0)
-        return name;
-    wchar_t code[16];
-    swprintf_s(code, L"Key %u", key);
-    return code;
+    if (const UINT character{::MapVirtualKeyW(key, MAPVK_VK_TO_CHAR) & 0xffffU}; character > 32U)
+    {
+        return std::wstring(1U, static_cast<wchar_t>(character));
+    }
+    std::array<wchar_t, 64U> name{};
+    const LONG scan{static_cast<LONG>(::MapVirtualKeyW(key, MAPVK_VK_TO_VSC)) << 16U};
+    if (scan && (::GetKeyNameTextW(scan, name.data(), static_cast<int>(name.size())) > 0))
+    {
+        return name.data();
+    }
+    std::array<wchar_t, 16U> code{};
+    ::swprintf_s(code.data(), code.size(), L"Key %u", key);
+    return code.data();
 }
 
 // "Ctrl+Alt+J"; empty for no shortcut. name turns the English key names
 // ("Ctrl", "Page Up") into the menu language.
-inline std::wstring Format(DWORD combo, std::wstring (*name)(const std::wstring&) = nullptr)
+[[nodiscard]] inline std::wstring Format(const DWORD combo, std::wstring (*name)(const std::wstring&) = nullptr)
 {
     if (!Key(combo))
+    {
         return {};
-    const auto shown = [name](const std::wstring& text) { return name ? name(text) : text; };
+    }
+    const auto shown{[name](const std::wstring& text) { return name ? name(text) : text; }};
     std::wstring text;
     if (combo & Ctrl)
+    {
         text += shown(L"Ctrl") + L"+";
+    }
     if (combo & Alt)
+    {
         text += shown(L"Alt") + L"+";
+    }
     if (combo & Shift)
+    {
         text += shown(L"Shift") + L"+";
+    }
     return text + shown(KeyName(Key(combo)));
 }
 
@@ -152,7 +179,7 @@ enum class Action
     Count
 };
 
-inline constexpr int Count = int(Action::Count);
+inline constexpr int Count{static_cast<int>(Action::Count)};
 
 struct ActionInfo
 {
@@ -161,7 +188,7 @@ struct ActionInfo
     const wchar_t* help; // what a key press does
 };
 
-inline constexpr ActionInfo Actions[Count] = {
+inline constexpr std::array<ActionInfo, Count> Actions{{
     {L"Statistics", L"Statistics", L"Shows or hides the statistics."},
     {L"Shaders", L"All Shaders Off / Back On", L"Turns all shaders off; pressed again, back on."},
     {L"Quality", L"Next Quality Preset", L"Switches to the next quality preset."},
@@ -170,14 +197,14 @@ inline constexpr ActionInfo Actions[Count] = {
     {L"ResetStatistics", L"Reset Statistics", L"Counters, averages and peaks start from zero."},
     {L"OpenSettings", L"Open Settings", L"Opens the settings while a video plays."},
     {L"MainProfile", L"Main", L"Switches the playing video to Main; pressed again, back to automatic."},
-};
+}};
 
-inline DWORD DefaultCombo(Action action)
+[[nodiscard]] inline DWORD DefaultCombo(const Action action)
 {
-    return action == Action::Statistics ? Combo('J', true, false, false) : 0;
+    return action == Action::Statistics ? Combo('J', true, false, false) : 0U;
 }
 
-inline std::wstring KeyPath()
+[[nodiscard]] inline std::wstring KeyPath()
 {
     return DisplayProfiles::Root() + L"\\Shortcuts";
 }
@@ -185,15 +212,15 @@ inline std::wstring KeyPath()
 using Table = std::array<DWORD, Count>;
 
 // Saved combinations; a missing value keeps the default, 0 means none.
-inline Table Load()
+[[nodiscard]] inline Table Load()
 {
     Table table;
-    const auto key = SettingsStore::At(KeyPath());
-    for (int i = 0; i < Count; ++i)
+    const auto key{SettingsStore::At(KeyPath())};
+    for (int i{0}; i < Count; ++i)
     {
-        DWORD value = 0, size = sizeof(value), type = 0;
-        table[i] = key.Query(Actions[i].id, &type, &value, &size) == ERROR_SUCCESS && type == REG_DWORD &&
-                           size == sizeof(value) && !ModifierKey(Key(value))
+        DWORD value{0U}, size{sizeof(value)}, type{0U};
+        table[i] = (key.Query(Actions[i].id, &type, &value, &size) == ERROR_SUCCESS) && (type == REG_DWORD) &&
+                           (size == sizeof(value)) && !ModifierKey(Key(value))
                        ? value
                        : DefaultCombo(Action(i));
     }
@@ -202,13 +229,13 @@ inline Table Load()
 
 // Load() at most once a second: the key hook and the menu read it often,
 // and Assign() in this process refreshes it at once.
-inline uint64_t g_cachedAt = 0;
-inline Table g_cache = {};
+inline std::uint64_t g_cachedAt{0U};
+inline Table g_cache{};
 
-inline const Table& Cached()
+[[nodiscard]] inline const Table& Cached()
 {
-    const uint64_t now = GetTickCount64();
-    if (!g_cachedAt || now - g_cachedAt > 1000)
+    const std::uint64_t now{::GetTickCount64()};
+    if (!g_cachedAt || (now - g_cachedAt > 1000U))
     {
         g_cache = Load();
         g_cachedAt = now;
@@ -217,13 +244,19 @@ inline const Table& Cached()
 }
 
 // The action using a combination, or -1.
-inline int Find(const Table& table, DWORD combo)
+[[nodiscard]] inline int Find(const Table& table, const DWORD combo)
 {
     if (!Key(combo))
+    {
         return -1;
-    for (int i = 0; i < Count; ++i)
+    }
+    for (int i{0}; i < Count; ++i)
+    {
         if (table[i] == combo)
+        {
             return i;
+        }
+    }
     return -1;
 }
 
@@ -241,76 +274,87 @@ enum class CustomMode
 
 struct Custom
 {
-    DWORD combo = 0;
-    CustomMode mode = CustomMode::Toggle;
-    float value = 0;
+    DWORD combo{0U};
+    CustomMode mode{CustomMode::Toggle};
+    float value{0};
     std::wstring page, card, name;
 };
 
-inline std::wstring CustomPath()
+[[nodiscard]] inline std::wstring CustomPath()
 {
     return KeyPath() + L"\\Custom";
 }
 
-inline std::wstring Serialize(const Custom& c)
+[[nodiscard]] inline std::wstring Serialize(const Custom& c)
 {
-    wchar_t head[64];
-    swprintf_s(head, L"%lu|%d|%.9g|", c.combo, int(c.mode), double(c.value));
-    return head + c.page + L"|" + c.card + L"|" + c.name;
+    std::array<wchar_t, 64U> head{};
+    ::swprintf_s(
+        head.data(), head.size(), L"%lu|%d|%.9g|", c.combo, static_cast<int>(c.mode), static_cast<double>(c.value));
+    return std::wstring(head.data()) + c.page + L"|" + c.card + L"|" + c.name;
 }
 
-inline bool Parse(const std::wstring& text, Custom& out)
+[[nodiscard]] inline bool Parse(const std::wstring& text, Custom& out)
 {
     std::vector<std::wstring> parts;
-    size_t start = 0;
-    for (int i = 0; i < 5; ++i)
+    std::size_t start{0U};
+    for (int i{0}; i < 5; ++i)
     {
-        const auto bar = text.find(L'|', start);
+        const auto bar{text.find(L'|', start)};
         if (bar == std::wstring::npos)
+        {
             return false;
+        }
         parts.push_back(text.substr(start, bar - start));
-        start = bar + 1;
+        start = bar + 1U;
     }
     parts.push_back(text.substr(start));
-    const int mode = _wtoi(parts[1].c_str());
-    if (mode < 0 || mode > int(CustomMode::Down) || parts[3].empty() || parts[5].empty())
+    const int mode{::_wtoi(parts[1].c_str())};
+    if ((mode < 0) || (mode > static_cast<int>(CustomMode::Down)) || parts[3].empty() || parts[5].empty())
+    {
         return false;
-    out.combo = wcstoul(parts[0].c_str(), nullptr, 10);
+    }
+    out.combo = std::wcstoul(parts[0U].c_str(), nullptr, 10U);
     if (ModifierKey(Key(out.combo)))
-        out.combo = 0;
+    {
+        out.combo = 0U;
+    }
     out.mode = CustomMode(mode);
-    out.value = float(_wtof(parts[2].c_str()));
+    out.value = static_cast<float>(_wtof(parts[2U].c_str()));
     out.page = parts[3];
     out.card = parts[4];
     out.name = parts[5];
     return true;
 }
 
-inline std::vector<Custom> LoadCustom()
+[[nodiscard]] inline std::vector<Custom> LoadCustom()
 {
     std::vector<Custom> list;
-    const auto key = SettingsStore::At(CustomPath());
-    for (int i = 0;; ++i)
+    const auto key{SettingsStore::At(CustomPath())};
+    for (int i{0};; ++i)
     {
-        wchar_t text[1024];
-        DWORD size = sizeof(text), type = 0;
-        if (key.Query(std::to_wstring(i).c_str(), &type, text, &size) != ERROR_SUCCESS || type != REG_SZ)
+        std::array<wchar_t, 1024U> text{};
+        DWORD size{static_cast<DWORD>(text.size() * sizeof(wchar_t))}, type{0U};
+        if ((key.Query(std::to_wstring(i).c_str(), &type, text.data(), &size) != ERROR_SUCCESS) || (type != REG_SZ))
+        {
             break;
-        text[std::min<size_t>(size / sizeof(wchar_t), 1023)] = 0;
+        }
+        text[std::min<std::size_t>(size / sizeof(wchar_t), 1023U)] = 0U;
         Custom entry;
-        if (Parse(text, entry))
+        if (Parse(text.data(), entry))
+        {
             list.push_back(entry);
+        }
     }
     return list;
 }
 
-inline uint64_t g_customAt = 0;
+inline std::uint64_t g_customAt{0U};
 inline std::vector<Custom> g_custom;
 
-inline const std::vector<Custom>& CachedCustom()
+[[nodiscard]] inline const std::vector<Custom>& CachedCustom()
 {
-    const uint64_t now = GetTickCount64();
-    if (!g_customAt || now - g_customAt > 1000)
+    const std::uint64_t now{::GetTickCount64()};
+    if (!g_customAt || (now - g_customAt > 1000U))
     {
         g_custom = LoadCustom();
         g_customAt = now;
@@ -324,22 +368,26 @@ inline bool SaveCustom(const std::vector<Custom>& list)
     SettingsStore::DeleteTree(CustomPath());
     SettingsStore::Key key;
     if (SettingsStore::Create(CustomPath(), key) != ERROR_SUCCESS)
-        return false;
-    bool ok = true;
-    for (size_t i = 0; i < list.size(); ++i)
     {
-        const auto text = Serialize(list[i]);
-        ok &= key.Set(std::to_wstring(i).c_str(), REG_SZ, text.c_str(), DWORD((text.size() + 1) * sizeof(wchar_t))) ==
-              ERROR_SUCCESS;
+        return false;
     }
-    g_customAt = 0;
+    bool ok{true};
+    for (std::size_t i{0U}; i < list.size(); ++i)
+    {
+        const auto text{Serialize(list[i])};
+        ok &= key.Set(std::to_wstring(i).c_str(),
+                      REG_SZ,
+                      text.c_str(),
+                      static_cast<DWORD>((text.size() + 1U) * sizeof(wchar_t))) == ERROR_SUCCESS;
+    }
+    g_customAt = 0U;
     return ok;
 }
 
 // Profile keys, stored in the profiles themselves (ContentProfiles). Their
 // shortcut numbers start at ProfileBase, one per profile name, and stay the
 // same while the process runs, so key fields and the key hook agree.
-inline constexpr int ProfileBase = 0x100000;
+inline constexpr int ProfileBase{0x100000};
 
 struct ProfileKeys
 {
@@ -347,116 +395,150 @@ struct ProfileKeys
     std::vector<std::wstring> names;
 };
 
-inline ProfileKeys& ProfileNames()
+[[nodiscard]] inline ProfileKeys& ProfileNames()
 {
     static ProfileKeys keys;
     return keys;
 }
 
-inline int ProfileShortcut(const std::wstring& name)
+[[nodiscard]] inline int ProfileShortcut(const std::wstring& name)
 {
-    auto& keys = ProfileNames();
+    auto& keys{ProfileNames()};
     std::lock_guard guard(keys.lock);
-    for (size_t i = 0; i < keys.names.size(); ++i)
-        if (!_wcsicmp(keys.names[i].c_str(), name.c_str()))
-            return ProfileBase + int(i);
+    for (std::size_t i{0U}; i < keys.names.size(); ++i)
+    {
+        if (!::_wcsicmp(keys.names[i].c_str(), name.c_str()))
+        {
+            return ProfileBase + static_cast<int>(i);
+        }
+    }
     keys.names.push_back(name);
-    return ProfileBase + int(keys.names.size() - 1);
+    return ProfileBase + static_cast<int>(keys.names.size() - 1U);
 }
 
 // The profile name of a shortcut number, or empty.
-inline std::wstring ProfileName(int shortcut)
+[[nodiscard]] inline std::wstring ProfileName(const int shortcut)
 {
-    auto& keys = ProfileNames();
+    auto& keys{ProfileNames()};
     std::lock_guard guard(keys.lock);
-    const size_t index = size_t(shortcut - ProfileBase);
-    return shortcut >= ProfileBase && index < keys.names.size() ? keys.names[index] : std::wstring();
+    const std::size_t index{static_cast<std::size_t>(shortcut - ProfileBase)};
+    return (shortcut >= ProfileBase) && (index < keys.names.size()) ? keys.names[index] : std::wstring();
 }
 
 // 0 makes the next CachedProfiles() read the profiles again.
-inline std::atomic<uint64_t> g_profilesAt = 0;
+inline std::atomic<std::uint64_t> g_profilesAt{0U};
 
 // Profiles with keys, read at most once a second like the other keys. A copy:
 // the key hook and the menu may ask from different threads.
-inline std::vector<std::pair<std::wstring, DWORD>> CachedProfiles()
+[[nodiscard]] inline std::vector<std::pair<std::wstring, DWORD>> CachedProfiles()
 {
     static std::mutex lock;
     static std::vector<std::pair<std::wstring, DWORD>> cache;
     std::lock_guard guard(lock);
-    const uint64_t now = GetTickCount64();
-    if (const uint64_t at = g_profilesAt; !at || now - at > 1000)
+    const std::uint64_t now{::GetTickCount64()};
+    if (const std::uint64_t at{g_profilesAt}; !at || (now - at > 1000U))
     {
         cache.clear();
         for (const auto& profile : ContentProfiles::Load())
+        {
             if (Key(profile.shortcut) && !ModifierKey(Key(profile.shortcut)))
+            {
                 cache.emplace_back(profile.name, profile.shortcut);
+            }
+        }
         g_profilesAt = now;
     }
     return cache;
 }
 
-inline DWORD ProfileCombo(const std::wstring& name)
+[[nodiscard]] inline DWORD ProfileCombo(const std::wstring& name)
 {
-    for (const auto& [profile, combo] : CachedProfiles())
-        if (!_wcsicmp(profile.c_str(), name.c_str()))
+    for (auto& [profile, combo] : CachedProfiles())
+    {
+        if (!::_wcsicmp(profile.c_str(), name.c_str()))
+        {
             return combo;
+        }
+    }
     return 0;
 }
 
 // The shortcut using a combination: a fixed action (0..Count-1), a custom
 // entry (Count + its index), a profile (ProfileShortcut), or -1.
-inline int FindAny(DWORD combo)
+[[nodiscard]] inline int FindAny(const DWORD combo)
 {
-    if (const int fixed = Find(Cached(), combo); fixed >= 0)
+    if (int fixed{Find(Cached(), combo)}; fixed >= 0)
+    {
         return fixed;
+    }
     if (!Key(combo))
+    {
         return -1;
-    const auto& list = CachedCustom();
-    for (size_t i = 0; i < list.size(); ++i)
+    }
+    const auto& list{CachedCustom()};
+    for (std::size_t i{0U}; i < list.size(); ++i)
+    {
         if (list[i].combo == combo)
-            return Count + int(i);
+        {
+            return Count + static_cast<int>(i);
+        }
+    }
     for (const auto& [profile, keys] : CachedProfiles())
+    {
         if (keys == combo)
+        {
             return ProfileShortcut(profile);
+        }
+    }
     return -1;
 }
 
 // The same setting and the same effect, whatever the keys.
-inline bool SameTarget(const Custom& a, const Custom& b)
+[[nodiscard]] inline bool SameTarget(const Custom& a, const Custom& b)
 {
-    return a.mode == b.mode && a.value == b.value && a.page == b.page && a.card == b.card && a.name == b.name;
+    return (a.mode == b.mode) && (a.value == b.value) && (a.page == b.page) && (a.card == b.card) && (a.name == b.name);
 }
 
-inline DWORD CustomCombo(const Custom& target)
+[[nodiscard]] inline DWORD CustomCombo(const Custom& target)
 {
     for (const auto& entry : CachedCustom())
+    {
         if (SameTarget(entry, target))
+        {
             return entry.combo;
+        }
+    }
     return 0;
 }
 
 // Gives a menu setting's key a combination (0 removes it). Returns the index
 // that already uses it (as FindAny), else -1 after saving.
-inline int AssignTarget(const Custom& target, DWORD combo)
+inline int AssignTarget(const Custom& target, const DWORD combo)
 {
-    auto list = LoadCustom();
-    const auto at = std::find_if(list.begin(), list.end(), [&](const Custom& c) { return SameTarget(c, target); });
-    const int self = at == list.end() ? -1 : Count + int(at - list.begin());
-    g_cachedAt = g_customAt = 0;
-    g_profilesAt = 0;
-    if (const int other = FindAny(combo); other >= 0 && other != self)
+    auto list{LoadCustom()};
+    const auto at{std::find_if(list.begin(), list.end(), [&](Custom& c) { return SameTarget(c, target); })};
+    const int self{at == list.end() ? -1 : Count + static_cast<int>(at - list.begin())};
+    g_cachedAt = g_customAt = 0U;
+    g_profilesAt = 0U;
+    if (int other{FindAny(combo)}; (other >= 0) && (other != self))
+    {
         return other;
+    }
     if (!Key(combo))
     {
         if (at == list.end())
+        {
             return -1;
+        }
         list.erase(at);
     }
     else if (at != list.end())
+    {
         at->combo = combo;
+    }
     else
     {
-        auto entry = target;
+        auto entry{target};
         entry.combo = combo;
         list.push_back(entry);
     }
@@ -466,26 +548,34 @@ inline int AssignTarget(const Custom& target, DWORD combo)
 
 // Assigns a combination (0 removes it). A combination another action uses is
 // refused: returns that action's index, else -1 after saving.
-inline int Assign(Action action, DWORD combo)
+inline int Assign(const Action action, const DWORD combo)
 {
-    g_cachedAt = g_customAt = 0;
-    g_profilesAt = 0;
-    if (const int other = FindAny(combo); other >= 0 && other != int(action))
+    g_cachedAt = g_customAt = 0U;
+    g_profilesAt = 0U;
+    if (int other{FindAny(combo)}; (other >= 0) && (other != static_cast<int>(action)))
+    {
         return other;
-    SettingsStore::At(KeyPath()).Set(Actions[int(action)].id, REG_DWORD, &combo, sizeof(combo));
-    g_cachedAt = 0;
+    }
+    if (SettingsStore::At(KeyPath()).Set(Actions[static_cast<int>(action)].id, REG_DWORD, &combo, sizeof(combo)) !=
+        ERROR_SUCCESS)
+    {
+        return -1;
+    }
+    g_cachedAt = 0U;
     return -1;
 }
 
 // Gives a profile keys (0 removes them), like Assign.
-inline int AssignProfile(const std::wstring& name, DWORD combo)
+inline int AssignProfile(const std::wstring& name, const DWORD combo)
 {
-    g_cachedAt = g_customAt = 0;
-    g_profilesAt = 0;
-    if (const int other = FindAny(combo); other >= 0 && other != ProfileShortcut(name))
+    g_cachedAt = g_customAt = 0U;
+    g_profilesAt = 0U;
+    if (int other{FindAny(combo)}; (other >= 0) && (other != ProfileShortcut(name)))
+    {
         return other;
+    }
     ContentProfiles::SetShortcut(name, combo);
-    g_profilesAt = 0;
+    g_profilesAt = 0U;
     return -1;
 }
 

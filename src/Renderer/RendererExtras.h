@@ -1,7 +1,18 @@
 #pragma once
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+
+#ifdef _WIN32
+#include <Windows.h>
+#endif
+
 #include <libplacebo/options.h>
-#include <cmath>
+
+#include <array>
 #include <charconv>
+#include <cmath>
 #include <string>
 
 struct ExtraOption
@@ -13,7 +24,7 @@ struct ExtraOption
     const wchar_t* help;
 };
 
-inline constexpr ExtraOption ExtraOptions[] = {
+inline constexpr std::array<ExtraOption, 17U> ExtraOptions{{
     {"background_r",
      L"Background Red",
      0,
@@ -62,7 +73,8 @@ inline constexpr ExtraOption ExtraOptions[] = {
      1,
      1,
      true,
-     L"Composite transparent image regions onto a checkerboard. Default is Off. Tile colors do not recolor opaque video."},
+     L"Composite transparent image regions onto a checkerboard. Default is Off. Tile colors do not recolor opaque "
+     L"video."},
     {"tile_color_hi_r",
      L"Light Tile Red",
      0,
@@ -118,7 +130,8 @@ inline constexpr ExtraOption ExtraOptions[] = {
      3,
      1,
      true,
-     L"Default keeps the SDR calibration LUT. Normalized uses linear-light RGB; Conversion replaces color conversion, tone mapping and ICC. Must match the LUT."},
+     L"Default keeps the SDR calibration LUT. Normalized uses linear-light RGB; Conversion replaces color conversion, "
+     L"tone mapping and ICC. Must match the LUT."},
     {"skip_anti_aliasing",
      L"Skip Downscale Anti-Aliasing",
      0,
@@ -132,70 +145,90 @@ inline constexpr ExtraOption ExtraOptions[] = {
      1,
      1,
      true,
-     L"Reuses mixed frames after resizing or setting changes. Smoother transitions, but briefly older quality. Default: Off."},
-};
-inline constexpr int ExtraCount = sizeof(ExtraOptions) / sizeof(ExtraOptions[0]);
+     L"Reuses mixed frames after resizing or setting changes. Smoother transitions, but briefly older quality. "
+     L"Default: Off."},
+}};
+inline constexpr int ExtraCount{static_cast<int>(ExtraOptions.size())};
 
 // Persisted indices are append-only. -1 means fixed library Default.
 struct RendererExtras
 {
-    float values[ExtraCount] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+    std::array<float, ExtraCount> values{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 };
 
-inline bool ValidExtras(const RendererExtras& s)
+[[nodiscard]] inline bool ValidExtras(const RendererExtras& s)
 {
-    for (int i = 0; i < ExtraCount; i++)
+    for (int i{0}; i < ExtraCount; ++i)
     {
-        const float v = s.values[i];
-        const auto& o = ExtraOptions[i];
-        if (!std::isfinite(v) || (v != -1 && (v < o.minimum || v > o.maximum || (o.integer && std::floor(v) != v))))
+        const float v{s.values[i]};
+        const auto& o{ExtraOptions[i]};
+        if (!std::isfinite(v) ||
+            ((v != -1) && ((v < o.minimum) || (v > o.maximum) || (o.integer && (std::floor(v) != v)))))
+        {
             return false;
+        }
     }
     return true;
 }
 
-inline bool ApplyExtras(pl_options options, const RendererExtras& s)
+[[nodiscard]] inline bool ApplyExtras(const pl_options options, const RendererExtras& s)
 {
     if (!ValidExtras(s))
-        return false;
-    for (int i = 0; i < ExtraCount; i++)
     {
-        const float value = s.values[i];
+        return false;
+    }
+    for (int i{0}; i < ExtraCount; ++i)
+    {
+        const float value{s.values[i]};
         if (value < 0)
+        {
             continue;
+        }
         // Public modern equivalents of the deprecated boolean aliases.
         if (i == 5)
         {
             if (!pl_options_set_str(options, "border", value ? "skip" : "color"))
+            {
                 return false;
+            }
             continue;
         }
         if (i == 6)
         {
             if (!pl_options_set_str(options, "background", value ? "tiles" : "color"))
+            {
                 return false;
+            }
             continue;
         }
         if (i == 14)
         {
-            constexpr const char* types[] = {"unknown", "native", "normalized", "conversion"};
-            if (!pl_options_set_str(options, "lut_type", types[static_cast<int>(value)]))
+            constexpr std::array<const char*, 4U> types{"unknown", "native", "normalized", "conversion"};
+            if (!pl_options_set_str(options, "lut_type", types[static_cast<std::size_t>(value)]))
+            {
                 return false;
+            }
             continue;
         }
         if (i >= 15)
         {
             if (!pl_options_set_str(options, ExtraOptions[i].key, value ? "yes" : "no"))
+            {
                 return false;
+            }
             continue;
         }
-        char text[32];
-        auto end = std::to_chars(text, text + 31, value);
+        std::array<char, 32U> text{};
+        auto end{std::to_chars(text.data(), text.data() + 31, value)};
         if (end.ec != std::errc{})
+        {
             return false;
+        }
         *end.ptr = 0;
-        if (!pl_options_set_str(options, ExtraOptions[i].key, text))
+        if (!pl_options_set_str(options, ExtraOptions[i].key, text.data()))
+        {
             return false;
+        }
     }
     return true;
 }

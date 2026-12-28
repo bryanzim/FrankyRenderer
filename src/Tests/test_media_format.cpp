@@ -1,34 +1,39 @@
 #include "Renderer/MediaFormat.h"
+
 #include "Renderer/LogDetails.h"
-#include "DirectShow/Include/IMediaSideData.h"
+
+#ifdef _WIN32
+#include <Windows.h>
 #include <uuids.h>
+#endif
+
+#include "DirectShow/Include/IMediaSideData.h"
+
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
 
-// RGB orientation from the media type: a positive height means a bottom-up
-// DIB for BI_RGB and BI_BITFIELDS alike (issue #16); YUV is always top-down.
-static void Require(bool ok, const char* text)
+static void Require(const bool ok, const char* const text)
 {
     if (!ok)
     {
-        printf("FAIL %s\n", text);
-        exit(1);
+        std::printf("FAIL %s\n", text);
+        std::exit(1);
     }
 }
 
-static bool BottomUp(const GUID& subtype, DWORD compression, LONG height, WORD bits)
+[[nodiscard]] static bool BottomUp(const GUID& subtype, const DWORD compression, const LONG height, const WORD bits)
 {
-    VIDEOINFOHEADER2 info = {};
+    VIDEOINFOHEADER2 info{};
     info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    info.bmiHeader.biWidth = 64;
+    info.bmiHeader.biWidth = 64U;
     info.bmiHeader.biHeight = height;
-    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biPlanes = 1U;
     info.bmiHeader.biBitCount = bits;
     info.bmiHeader.biCompression = compression;
-    info.dwPictAspectRatioX = info.dwPictAspectRatioY = 1;
-    AM_MEDIA_TYPE type = {};
+    info.dwPictAspectRatioX = info.dwPictAspectRatioY = 1U;
+    AM_MEDIA_TYPE type{};
     type.majortype = MEDIATYPE_Video;
     type.subtype = subtype;
     type.formattype = FORMAT_VideoInfo2;
@@ -36,41 +41,41 @@ static bool BottomUp(const GUID& subtype, DWORD compression, LONG height, WORD b
     type.pbFormat = reinterpret_cast<BYTE*>(&info);
     MediaFormat format;
     Require(SUCCEEDED(ParseFormat(type, format)), "media type accepted");
-    Require(format.frame.height == 64, "height is the absolute value");
+    Require(format.frame.height == 64U, "height is the absolute value");
     return format.frame.bottomUp;
 }
 
 static void SdrIgnoresHdrMetadata()
 {
-    const auto tagged = [](pl_color_transfer transfer)
+    const auto tagged{[](const pl_color_transfer transfer)
+                      {
+                          VideoFrame frame;
+                          frame.color = {.primaries = PL_COLOR_PRIM_BT_709, .transfer = transfer};
+                          frame.color.hdr.max_cll = 1000U;
+                          frame.color.hdr.max_fall = 400U;
+                          frame.color.hdr.max_luma = 1000U;
+                          frame.color.hdr.min_luma = .005f;
+                          frame.color.hdr.scene_avg = 100U;
+                          frame.hdr10Plus = true;
+                          return frame;
+                      }};
+    for (const auto transfer : {PL_COLOR_TRC_BT_1886, PL_COLOR_TRC_SRGB, PL_COLOR_TRC_GAMMA22})
     {
-        VideoFrame frame;
-        frame.color = {.primaries = PL_COLOR_PRIM_BT_709, .transfer = transfer};
-        frame.color.hdr.max_cll = 1000;
-        frame.color.hdr.max_fall = 400;
-        frame.color.hdr.max_luma = 1000;
-        frame.color.hdr.min_luma = .005f;
-        frame.color.hdr.scene_avg = 100;
-        frame.hdr10Plus = true;
-        return frame;
-    };
-    for (auto transfer : {PL_COLOR_TRC_BT_1886, PL_COLOR_TRC_SRGB, PL_COLOR_TRC_GAMMA22})
-    {
-        auto frame = tagged(transfer);
+        auto frame{tagged(transfer)};
         DropHdrMetadataOfSdr(frame);
-        const pl_hdr_metadata none = {};
+        const pl_hdr_metadata none{};
         Require(pl_hdr_metadata_equal(&frame.color.hdr, &none) && !frame.hdr10Plus, "SDR ignores HDR metadata");
-        Require(frame.color.transfer == transfer && frame.color.primaries == PL_COLOR_PRIM_BT_709,
+        Require((frame.color.transfer == transfer) && (frame.color.primaries == PL_COLOR_PRIM_BT_709),
                 "SDR keeps its own colour tags");
     }
-    for (auto transfer : {PL_COLOR_TRC_PQ, PL_COLOR_TRC_HLG})
+    for (const auto transfer : {PL_COLOR_TRC_PQ, PL_COLOR_TRC_HLG})
     {
-        auto frame = tagged(transfer);
+        auto frame{tagged(transfer)};
         DropHdrMetadataOfSdr(frame);
-        Require(frame.color.hdr.max_cll == 1000 && frame.color.hdr.max_luma == 1000 && frame.hdr10Plus,
+        Require((frame.color.hdr.max_cll == 1000U) && (frame.color.hdr.max_luma == 1000U) && frame.hdr10Plus,
                 "HDR keeps its metadata");
     }
-    auto dolby = tagged(PL_COLOR_TRC_BT_1886);
+    auto dolby{tagged(PL_COLOR_TRC_BT_1886)};
     dolby.dovi = std::make_shared<pl_dovi_metadata>();
     DropHdrMetadataOfSdr(dolby);
     Require(dolby.color.hdr.max_luma == 1000, "Dolby Vision keeps its metadata");
@@ -87,85 +92,86 @@ int main()
     Require(!BottomUp(MEDIASUBTYPE_NV12, MAKEFOURCC('N', 'V', '1', '2'), 64, 12), "NV12 is always top-down");
     // Asking the upstream filter for top-down rows (DirectVobSub, issue #16).
     {
-        VIDEOINFOHEADER2 info = {};
+        VIDEOINFOHEADER2 info{};
         info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-        info.bmiHeader.biWidth = 64;
-        info.bmiHeader.biHeight = 64;
-        info.bmiHeader.biPlanes = 1;
-        info.bmiHeader.biBitCount = 32;
+        info.bmiHeader.biWidth = 64U;
+        info.bmiHeader.biHeight = 64U;
+        info.bmiHeader.biPlanes = 1U;
+        info.bmiHeader.biBitCount = 32U;
         info.bmiHeader.biCompression = BI_RGB;
-        info.dwPictAspectRatioX = info.dwPictAspectRatioY = 1;
-        AM_MEDIA_TYPE type = {};
+        info.dwPictAspectRatioX = info.dwPictAspectRatioY = 1U;
+        AM_MEDIA_TYPE type{};
         type.majortype = MEDIATYPE_Video;
         type.subtype = MEDIASUBTYPE_RGB32;
         type.formattype = FORMAT_VideoInfo2;
         type.cbFormat = sizeof(info);
         type.pbFormat = reinterpret_cast<BYTE*>(&info);
-        Require(MakePreferredLayout(type) && info.bmiHeader.biHeight == -64, "bottom-up RGB becomes top-down");
+        Require(MakePreferredLayout(type) && (info.bmiHeader.biHeight == -64), "bottom-up RGB becomes top-down");
         MediaFormat format;
         Require(SUCCEEDED(ParseFormat(type, format)) && !format.frame.bottomUp, "the new type reads top-down");
-        Require(!MakePreferredLayout(type) && info.bmiHeader.biHeight == -64, "top-down RGB stays as it is");
+        Require(!MakePreferredLayout(type) && (info.bmiHeader.biHeight == -64), "top-down RGB stays as it is");
         type.subtype = MEDIASUBTYPE_NV12;
         info.bmiHeader.biCompression = MAKEFOURCC('N', 'V', '1', '2');
-        info.bmiHeader.biBitCount = 12;
-        info.bmiHeader.biHeight = 64;
-        Require(!MakePreferredLayout(type) && info.bmiHeader.biHeight == 64, "YUV with 64-byte rows stays as it is");
+        info.bmiHeader.biBitCount = 12U;
+        info.bmiHeader.biHeight = 64U;
+        Require(!MakePreferredLayout(type) && (info.bmiHeader.biHeight == 64U), "YUV with 64-byte rows stays as it is");
         // P010 1490 pixels wide gets rows of 3008 bytes, the picture in rcSource (issue #70).
         type.subtype = MEDIASUBTYPE_P010;
         info.bmiHeader.biCompression = MAKEFOURCC('P', '0', '1', '0');
-        info.bmiHeader.biBitCount = 24;
-        info.bmiHeader.biWidth = 1490;
-        info.bmiHeader.biHeight = 1080;
+        info.bmiHeader.biBitCount = 24U;
+        info.bmiHeader.biWidth = 1490U;
+        info.bmiHeader.biHeight = 1080U;
         info.rcSource = info.rcTarget = {};
-        Require(MakePreferredLayout(type) && info.bmiHeader.biWidth == 1504 && info.rcSource.right == 1490 &&
-                    info.rcSource.bottom == 1080 && info.bmiHeader.biSizeImage == 3008u * 1080 * 3 / 2,
+        Require(MakePreferredLayout(type) && (info.bmiHeader.biWidth == 1504U) && (info.rcSource.right == 1490U) &&
+                    (info.rcSource.bottom == 1080U) && (info.bmiHeader.biSizeImage == 3008U * 1080U * 3U / 2U),
                 "narrow P010 rows widen to 64 bytes");
-        Require(SUCCEEDED(ParseFormat(type, format)) && format.frame.stride == 3008 && format.source.right == 1490 &&
-                    format.frame.width == 1490,
+        Require(SUCCEEDED(ParseFormat(type, format)) && (format.frame.stride == 3008U) &&
+                    (format.source.right == 1490U) && (format.frame.width == 1490U),
                 "the widened type keeps the picture");
         Require(!MakePreferredLayout(type), "widened rows stay as they are");
     }
-    puts("PASS RGB orientation follows the sign of biHeight for BI_RGB and BI_BITFIELDS");
+    std::puts("PASS RGB orientation follows the sign of biHeight for BI_RGB and BI_BITFIELDS");
     // The row pitch is biWidth, whatever spare room biSizeImage declares.
     {
-        VIDEOINFOHEADER2 info = {};
+        VIDEOINFOHEADER2 info{};
         info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-        info.bmiHeader.biWidth = 854;
-        info.bmiHeader.biHeight = 480;
-        info.bmiHeader.biPlanes = 1;
-        info.bmiHeader.biBitCount = 12;
+        info.bmiHeader.biWidth = 854U;
+        info.bmiHeader.biHeight = 480U;
+        info.bmiHeader.biPlanes = 1U;
+        info.bmiHeader.biBitCount = 12U;
         info.bmiHeader.biCompression = MAKEFOURCC('N', 'V', '1', '2');
-        info.bmiHeader.biSizeImage = 616320; // MPC Video Decoder: 856 x 480 x 1.5
-        info.dwPictAspectRatioX = 16;
-        info.dwPictAspectRatioY = 9;
-        AM_MEDIA_TYPE type = {};
+        info.bmiHeader.biSizeImage = 616320U; // MPC Video Decoder: 856 x 480 x 1.5
+        info.dwPictAspectRatioX = 16U;
+        info.dwPictAspectRatioY = 9U;
+        AM_MEDIA_TYPE type{};
         type.majortype = MEDIATYPE_Video;
         type.subtype = MEDIASUBTYPE_NV12;
         type.formattype = FORMAT_VideoInfo2;
         type.cbFormat = sizeof(info);
         type.pbFormat = reinterpret_cast<BYTE*>(&info);
         MediaFormat format;
-        Require(SUCCEEDED(ParseFormat(type, format)) && format.frame.stride == 854, "NV12 854x480 rows are 854 bytes");
-        info.bmiHeader.biWidth = 864; // wider rows, picture in rcSource
+        Require(SUCCEEDED(ParseFormat(type, format)) && (format.frame.stride == 854U),
+                "NV12 854x480 rows are 854 bytes");
+        info.bmiHeader.biWidth = 864U; // wider rows, picture in rcSource
         info.rcSource = {0, 0, 854, 480};
-        Require(SUCCEEDED(ParseFormat(type, format)) && format.frame.stride == 864 && format.source.right == 854,
+        Require(SUCCEEDED(ParseFormat(type, format)) && (format.frame.stride == 864U) && (format.source.right == 854U),
                 "a wider biWidth is the pitch, rcSource the picture");
         // The picture is only rcSource wide (issue #79): RAVU Zoom scaled the
         // padding too and the main scaler ran after it.
-        Require(format.frame.width == 854, "the picture ends at rcSource, not at the pitch");
+        Require(format.frame.width == 854U, "the picture ends at rcSource, not at the pitch");
         info.rcSource = {0, 0, 853, 480};
-        Require(SUCCEEDED(ParseFormat(type, format)) && format.frame.width == 854 && format.frame.stride == 864,
+        Require(SUCCEEDED(ParseFormat(type, format)) && (format.frame.width == 854U) && (format.frame.stride == 864U),
                 "an odd rcSource keeps whole 4:2:0 chroma pairs");
         info.rcSource = {};
         type.subtype = MEDIASUBTYPE_RGB24;
         info.bmiHeader.biCompression = BI_RGB;
-        info.bmiHeader.biBitCount = 24;
-        info.bmiHeader.biWidth = 854;
+        info.bmiHeader.biBitCount = 24U;
+        info.bmiHeader.biWidth = 854U;
         info.rcSource = {};
-        info.bmiHeader.biSizeImage = 0;
-        Require(SUCCEEDED(ParseFormat(type, format)) && format.frame.stride == 2564, "RGB24 rows round to DWORDs");
+        info.bmiHeader.biSizeImage = 0U;
+        Require(SUCCEEDED(ParseFormat(type, format)) && (format.frame.stride == 2564U), "RGB24 rows round to DWORDs");
     }
-    puts("PASS row pitch is biWidth; spare room in biSizeImage does not change it");
+    std::puts("PASS row pitch is biWidth; spare room in biSizeImage does not change it");
     {
         VideoFrame pq, hlg, ipt;
         pq.color.transfer = PL_COLOR_TRC_PQ;
@@ -178,69 +184,69 @@ int main()
                 "Profile 5 always keeps Dolby Vision");
         Require(KeepsDolbyVision(pq, true, 8) && KeepsDolbyVision(hlg, true, 8), "on: Dolby Vision is used");
     }
-    puts("PASS Use Dolby Vision: off leaves Profile 7 and 8 as HDR10 or HLG, Profile 5 keeps Dolby Vision");
+    std::puts("PASS Use Dolby Vision: off leaves Profile 7 and 8 as HDR10 or HLG, Profile 5 keeps Dolby Vision");
     {
         // LAV Video passes FFmpeg's unset country code 0 (issue #57).
-        MediaSideDataHDR10Plus hdr = {};
+        MediaSideDataHDR10Plus hdr{};
         hdr.application_version = 1;
         hdr.num_windows = 1;
         hdr.targeted_system_display_maximum_luminance = 400;
-        auto& w = hdr.windows[0];
+        auto& w{hdr.windows[0]};
         w.maxscl[0] = .00804;
         w.maxscl[1] = .00805;
         w.maxscl[2] = .00811;
         w.average_maxrgb = .00008;
         w.tone_mapping_flag = 1;
         w.knee_point_x = w.knee_point_y = .1;
-        const auto apply = [&](unsigned country, VideoFrame& frame)
-        {
-            hdr.itu_t_t35_country_code = country;
-            std::vector<BYTE> data(sizeof(hdr));
-            std::memcpy(data.data(), &hdr, sizeof(hdr));
-            return ApplyHdr10PlusSideData(data, frame);
-        };
+        const auto apply{[&](const unsigned country, VideoFrame& frame)
+                         {
+                             hdr.itu_t_t35_country_code = country;
+                             std::vector<BYTE> data(sizeof(hdr));
+                             std::memcpy(data.data(), &hdr, sizeof(hdr));
+                             return ApplyHdr10PlusSideData(data, frame);
+                         }};
         VideoFrame lav, marked, other;
-        Require(apply(0, lav) && lav.color.hdr.scene_max[2] > 81 && lav.color.hdr.scene_max[2] < 81.2 &&
-                    lav.color.hdr.ootf.target_luma == 400,
+        Require(apply(0, lav) && (lav.color.hdr.scene_max[2] > 81) && (lav.color.hdr.scene_max[2] < 81.2) &&
+                    (lav.color.hdr.ootf.target_luma == 400),
                 "HDR10+ with country code 0 is used");
         Require(apply(0xb5, marked), "HDR10+ with country code 0xB5 is used");
         Require(!apply(0x26, other), "another country code is rejected");
     }
-    puts("PASS HDR10+ side data: country code 0 (FFmpeg/LAV) and 0xB5 accepted, others rejected");
+    std::puts("PASS HDR10+ side data: country code 0 (FFmpeg/LAV) and 0xB5 accepted, others rejected");
 
     // Diagnostic log details: the full type with the sign of the height, and
     // the file behind a filter (issue 64: one name, several DirectVobSub builds).
     {
-        VIDEOINFOHEADER info = {};
+        VIDEOINFOHEADER info{};
         info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-        info.bmiHeader.biWidth = 1920;
-        info.bmiHeader.biHeight = 1440;
-        info.bmiHeader.biBitCount = 32;
+        info.bmiHeader.biWidth = 1920U;
+        info.bmiHeader.biHeight = 1440U;
+        info.bmiHeader.biBitCount = 32U;
         info.bmiHeader.biCompression = BI_RGB;
         info.rcSource = info.rcTarget = {0, 0, 1920, 1440};
-        AM_MEDIA_TYPE type = {};
+        AM_MEDIA_TYPE type{};
         type.majortype = MEDIATYPE_Video;
         type.subtype = MEDIASUBTYPE_RGB32;
         type.formattype = FORMAT_VideoInfo;
         type.cbFormat = sizeof(info);
         type.pbFormat = reinterpret_cast<BYTE*>(&info);
-        const auto text = LogDetails::MediaType(type);
-        Require(text.find("RGB32 VIH 1920x1440 (height>0)") == 0 && text.find("BI_RGB") != text.npos,
+        const auto text{LogDetails::MediaType(type)};
+        Require((text.find("RGB32 VIH 1920x1440 (height>0)") == 0) && (text.find("BI_RGB") != text.npos),
                 "media type text names subtype, block, signed height and compression");
         info.bmiHeader.biHeight = -1440;
         Require(LogDetails::MediaType(type).find("1920x-1440 (top-down)") != std::string::npos,
                 "a negative height is shown as top-down");
-        Require(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)), "COM");
-        IUnknown* graph = nullptr;
-        Require(SUCCEEDED(CoCreateInstance(
+        Require(SUCCEEDED(::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)), "COM");
+        IUnknown* graph{nullptr};
+        Require(SUCCEEDED(::CoCreateInstance(
                     CLSID_FilterGraph, nullptr, CLSCTX_INPROC_SERVER, IID_IUnknown, reinterpret_cast<void**>(&graph))),
                 "filter graph");
-        const auto module = LogDetails::ObjectModule(graph);
+        auto module{LogDetails::ObjectModule(graph)};
         graph->Release();
-        CoUninitialize();
-        printf("filter graph module: %ls\n", module.c_str());
-        Require(_wcsnicmp(module.c_str(), L"quartz.dll ", 11) == 0 && module.find(L'\\') == std::wstring::npos,
+        ::CoUninitialize();
+        std::printf("filter graph module: %ls\n", module.c_str());
+        Require((::_wcsnicmp(module.c_str(), L"quartz.dll ", 11) == 0) && (module.find(L'\\') == std::wstring::npos),
                 "the module is the file name with its version, without the folder");
     }
-    puts("PASS log details: media type with row order, filter file and version");
+    std::puts("PASS log details: media type with row order, filter file and version");
 }
