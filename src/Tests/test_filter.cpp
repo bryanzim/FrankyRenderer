@@ -224,6 +224,11 @@ class TextureSample final : public IMediaSample, public IMediaSampleD3D11
         return S_OK;
     }
 
+    void ReplaceTexture(ID3D11Texture2D* const next)
+    {
+        texture = next;
+    }
+
     STDMETHODIMP GetPointer(BYTE** p) override
     {
         return sample->GetPointer(p);
@@ -1001,8 +1006,30 @@ class PatternStream final : public CSourceStream
             {
                 return E_FAIL;
             }
-            context->UpdateSubresource(
-                tex.Get(), slice, nullptr, bytes, textureFormat == DXGI_FORMAT_NV12 ? 64U : 128U, 0U);
+            // Intel ignores UpdateSubresource on NV12 decoder textures after a
+            // later device is created in the same process. Initial data still
+            // lands, which is how a real decoder surface arrives.
+            if (textureFormat == DXGI_FORMAT_NV12)
+            {
+                D3D11_TEXTURE2D_DESC desc{};
+                tex->GetDesc(&desc);
+                std::array<D3D11_SUBRESOURCE_DATA, 2U> initial{};
+                initial[0U].pSysMem = bytes;
+                initial[0U].SysMemPitch = 64U;
+                initial[1U] = initial[0U];
+                ComPtr<ID3D11Texture2D> primed;
+                hr = device->CreateTexture2D(&desc, initial.data(), &primed);
+                if (FAILED(hr))
+                {
+                    ::ReleaseMutex(mutex);
+                    return hr;
+                }
+                static_cast<TextureSample*>(sample)->ReplaceTexture(primed.Get());
+            }
+            else
+            {
+                context->UpdateSubresource(tex.Get(), slice, nullptr, bytes, 128U, 0U);
+            }
             context->Flush();
             ::ReleaseMutex(mutex);
         }

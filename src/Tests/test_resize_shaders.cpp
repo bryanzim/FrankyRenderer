@@ -11,6 +11,16 @@
 #include "Renderer/MediaFormat.h"
 
 #ifdef _WIN32
+// Hybrid laptops default D3D11 to the integrated GPU. Nearby-size stalls
+// are measured on the discrete GPU when the machine has one.
+extern "C"
+{
+    __declspec(dllexport) DWORD NvOptimusEnablement{1U};
+    __declspec(dllexport) int AmdPowerXpressRequestHighPerformance{1};
+}
+#endif
+
+#ifdef _WIN32
 #include <Windows.h>
 #include <wrl/client.h>
 #endif
@@ -52,6 +62,9 @@ void Check(const bool ok, const char* const text)
 int main()
 {
     setvbuf(stdout, nullptr, _IONBF, 0);
+    // ArtCNN runs only when the output is larger than the source. Use the
+    // panel's real pixels so a scaled 4K display still counts as 4K.
+    ::SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     WNDCLASSW wc{};
     wc.lpfnWndProc = DefWindowProcW;
     wc.hInstance = ::GetModuleHandleW(nullptr);

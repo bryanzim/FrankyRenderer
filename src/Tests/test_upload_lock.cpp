@@ -6,6 +6,16 @@
 #include "Renderer/Backend.h"
 #include "Renderer/MotionTiming.h"
 
+#ifdef _WIN32
+// Hybrid laptops default D3D11 to the integrated GPU. This timing check
+// belongs on the discrete GPU when the machine has one.
+extern "C"
+{
+    __declspec(dllexport) DWORD NvOptimusEnablement{1U};
+    __declspec(dllexport) int AmdPowerXpressRequestHighPerformance{1};
+}
+#endif
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>

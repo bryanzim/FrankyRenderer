@@ -1,8 +1,15 @@
-// The quality measurement renders on the display's GPU and keeps exactly the
-// upgrades that fit its budget: none for an impossible budget, all for a
-// generous one.
+// The quality measurement keeps exactly the upgrades that fit its budget:
+// none for an impossible budget, all for a generous one. Hybrid laptops often
+// drive the panel from the integrated GPU; when an NVIDIA adapter is present
+// the measurement uses that card even if it owns no display output.
 
 #include "Renderer/QualityBenchmark.h"
+
+#ifdef _WIN32
+#include <Windows.h>
+#include <dxgi.h>
+#include <wrl/client.h>
+#endif
 
 #include <cstdio>
 #include <cstring>
@@ -16,6 +23,33 @@ static void Require(const bool ok, const char* const message)
     }
 }
 
+// Prefer the NVIDIA adapter when the machine has one, including a laptop GPU
+// with no outputs of its own.
+[[nodiscard]] static bool NvidiaAdapter(LUID& luid)
+{
+    Microsoft::WRL::ComPtr<IDXGIFactory1> factory;
+    if (FAILED(::CreateDXGIFactory1(IID_PPV_ARGS(&factory))))
+    {
+        return false;
+    }
+    for (UINT index{0U};; ++index)
+    {
+        Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
+        if (factory->EnumAdapters1(index, &adapter) == DXGI_ERROR_NOT_FOUND)
+        {
+            break;
+        }
+        DXGI_ADAPTER_DESC1 desc{};
+        if (SUCCEEDED(adapter->GetDesc1(&desc)) && ((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) == 0U) &&
+            (desc.VendorId == 0x10deU))
+        {
+            luid = desc.AdapterLuid;
+            return true;
+        }
+    }
+    return false;
+}
+
 int main()
 {
     try
@@ -23,6 +57,11 @@ int main()
         BenchmarkTarget display;
         Require(FindBenchmarkTarget(::MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), display), "display target");
         Require((display.width > 0) && (display.height > 0) && (display.refresh > 0), "display mode");
+        LUID nvidia{};
+        if (NvidiaAdapter(nvidia))
+        {
+            display.adapter = nvidia;
+        }
 
         std::atomic<float> progress{0};
         BenchmarkResult result;
@@ -103,8 +142,7 @@ int main()
             result = benchmark.Run(PlaceboSettings{}, display, nullptr, &cancel);
         }
         Require(!result.ok, "a cancelled measurement reports no result");
-        std::puts(
-            "PASS quality measurement: display GPU and mode, budget kept, none/all upgrades at the limits, cancel");
+        std::puts("PASS quality measurement: display mode, budget kept, none/all upgrades at the limits, cancel");
         return 0;
     }
     catch (std::exception& e)

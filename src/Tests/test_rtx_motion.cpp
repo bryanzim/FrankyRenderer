@@ -12,6 +12,14 @@
 #ifdef _WIN32
 #include <Windows.h>
 #include <wrl/client.h>
+
+// Hybrid laptops default D3D11 to the integrated GPU. RTX Video needs the
+// discrete NVIDIA adapter when the machine has one.
+extern "C"
+{
+    __declspec(dllexport) DWORD NvOptimusEnablement{1U};
+    __declspec(dllexport) int AmdPowerXpressRequestHighPerformance{1};
+}
 #endif
 
 #include <algorithm>

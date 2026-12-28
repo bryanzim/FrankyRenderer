@@ -521,20 +521,24 @@ class RendererRestartTest
             std::printf("PASS busy paused redraw is retried\n");
             renderer->backend.SetPresentProbeForTest(pixelProbe);
         }
-        // Real WinEvent delivery reaches the renderer's separate window thread.
+        // Real WinEvent delivery reaches the renderer's resize hook.
         ::NotifyWinEvent(EVENT_SYSTEM_MOVESIZESTART, host, OBJID_WINDOW, CHILDID_SELF);
         ::Sleep(100);
         const unsigned beforeMove{presented};
         Require(::SetWindowPos(host, nullptr, 10, 10, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE),
                 "move without resize");
         source->output.Send(1, 8);
+        for (int i{0}; (i < 50) && (presented == beforeMove); ++i)
+        {
+            ::Sleep(10);
+        }
         Require(presented > beforeMove, "moving without resizing never holds presentation");
         ::NotifyWinEvent(EVENT_SYSTEM_MOVESIZEEND, host, OBJID_WINDOW, CHILDID_SELF);
         ::Sleep(50);
         ::NotifyWinEvent(EVENT_SYSTEM_MOVESIZESTART, host, OBJID_WINDOW, CHILDID_SELF);
         ::Sleep(100);
         Check(video->SetWindowPosition(0, 0, 320, 180), "interactive resize");
-        ::Sleep(10);
+        ::Sleep(30);
         unsigned before{presented};
         for (int i{8}; i < 16; ++i)
         {
@@ -562,7 +566,7 @@ class RendererRestartTest
         }
         Require((presented > before) && (green > .1), "video continues while the resize gesture remains open");
         Check(video->SetWindowPosition(0, 0, 360, 200), "continue dragging after settling");
-        ::Sleep(10);
+        ::Sleep(30);
         before = presented;
         for (int i{24}; i < 32; ++i)
         {
@@ -579,7 +583,7 @@ class RendererRestartTest
         ::NotifyWinEvent(EVENT_SYSTEM_MOVESIZESTART, host, OBJID_WINDOW, CHILDID_SELF);
         ::Sleep(100);
         Check(video->SetWindowPosition(0, 0, 400, 224), "paused interactive resize");
-        ::Sleep(10);
+        ::Sleep(30);
         before = presented;
         renderer->Repaint();
         Require(presented == before, "paused resize also holds the displayed frame");
@@ -592,7 +596,22 @@ class RendererRestartTest
         ::Sleep(50);
         Check(control->Run(), "resume after resize");
         Check(video->SetWindowPosition(0, 0, 64, 64), "programmatic resize remains live");
-        ::Sleep(50);
+        // Playback defers a size redraw for StillPictureMs; wait until that
+        // present lands so Stop is checked against a settled surface.
+        unsigned settled{presented};
+        for (int i{0}, quiet{0}; (i < 40) && (quiet < 15); ++i)
+        {
+            ::Sleep(20);
+            if (presented != settled)
+            {
+                settled = presented;
+                quiet = 0;
+            }
+            else
+            {
+                ++quiet;
+            }
+        }
         std::printf("PASS resize holds during changes, resumes on settling before release, holds again on further "
                     "changes; paused redraw\n");
         before = presented;

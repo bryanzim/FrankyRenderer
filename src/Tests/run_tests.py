@@ -240,10 +240,7 @@ def main():
                 timeout = 60
             elif options.test == 'test_quality_benchmark':
                 # Several 4K measurements, including ArtCNN and Smooth Motion.
-                timeout = 480
-            elif options.test == 'test_tonal':
-                # Two GPU passes: grading, then live tone controls with SSimDownscaler.
-                timeout = 180
+                timeout = 90
             if options.test == 'test_resize_shaders':
                 # Cold shader compiles (ArtCNN) on the worker, twice.
                 timeout = 240

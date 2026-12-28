@@ -4,6 +4,8 @@
 
 #ifdef _WIN32
 #include <Windows.h>
+#include <dxgi1_6.h>
+#include <wrl/client.h>
 #endif
 
 #include <libplacebo/cache.h>
@@ -24,15 +26,88 @@ static void Require(const bool ok, const char* const message)
     }
 }
 
+// Hybrid laptops put the integrated GPU first. RTX Video needs the NVIDIA adapter.
+[[nodiscard]] static bool NvidiaAdapter(LUID& luid)
+{
+    Microsoft::WRL::ComPtr<IDXGIFactory1> factory;
+    if (FAILED(::CreateDXGIFactory1(IID_PPV_ARGS(&factory))))
+    {
+        return false;
+    }
+    for (UINT index{0U};; ++index)
+    {
+        Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
+        if (factory->EnumAdapters1(index, &adapter) == DXGI_ERROR_NOT_FOUND)
+        {
+            break;
+        }
+        DXGI_ADAPTER_DESC1 desc{};
+        if (SUCCEEDED(adapter->GetDesc1(&desc)) && ((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) == 0U) &&
+            (desc.VendorId == 0x10deU))
+        {
+            luid = desc.AdapterLuid;
+            return true;
+        }
+    }
+    return false;
+}
+
+// RTX Video HDR needs Windows HDR on the panel. Hybrid laptops often drive
+// that panel from the integrated GPU, so every adapter output is checked.
+[[nodiscard]] static bool WindowsHdrOn()
+{
+    Microsoft::WRL::ComPtr<IDXGIFactory1> factory;
+    if (FAILED(::CreateDXGIFactory1(IID_PPV_ARGS(&factory))))
+    {
+        return false;
+    }
+    for (UINT adapterIndex{0U};; ++adapterIndex)
+    {
+        Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
+        if (factory->EnumAdapters1(adapterIndex, &adapter) == DXGI_ERROR_NOT_FOUND)
+        {
+            break;
+        }
+        for (UINT outputIndex{0U};; ++outputIndex)
+        {
+            Microsoft::WRL::ComPtr<IDXGIOutput> output;
+            if (adapter->EnumOutputs(outputIndex, &output) == DXGI_ERROR_NOT_FOUND)
+            {
+                break;
+            }
+            Microsoft::WRL::ComPtr<IDXGIOutput6> output6;
+            DXGI_OUTPUT_DESC1 desc{};
+            if (SUCCEEDED(output.As(&output6)) && SUCCEEDED(output6->GetDesc1(&desc)) &&
+                (desc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 int main()
 {
     try
     {
+        LUID nvidia{};
+        if (!NvidiaAdapter(nvidia))
+        {
+            std::puts("PASS no RTX card");
+            return 0;
+        }
         auto params{pl_d3d11_default_params};
+        params.adapter_luid = nvidia;
         auto d3d{pl_d3d11_create(nullptr, &params)};
         Require(d3d != nullptr, "D3D11 GPU");
         Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
         d3d->device->GetImmediateContext(&context);
+        const bool windowsHdr{WindowsHdrOn()};
+        if (!windowsHdr)
+        {
+            std::puts("SKIP RTX Video HDR needs Windows HDR on");
+        }
         {
             RtxScaling scaling;
             for (const int mode : {0, 1, 2, 3})
@@ -211,6 +286,7 @@ int main()
                 scaling.Invalidate();
                 pl_tex_destroy(d3d->gpu, &input);
             }
+            if (windowsHdr)
             {
                 // RTX Video HDR: an SDR source leaves the driver as HDR10, at
                 // the source size alone or upscaled together with VSR.
@@ -508,7 +584,7 @@ int main()
             Require((std::abs(r - g) < mask / 80 + 2) && (std::abs(g - b) < mask / 80 + 2) &&
                         (std::abs(g / scale - .511f) < .03f),
                     "decoder picture keeps its grey");
-            if (!hdrSource)
+            if (!hdrSource && windowsHdr)
             {
                 // RTX Video HDR on the decoder picture: plausible PQ output.
                 const auto hdr{scaling.Get(d3d,
@@ -606,7 +682,9 @@ int main()
                         return static_cast<int>((code >> 10U) & 1023U);
                     }};
                 // SDR sources with RTX Video HDR (the issue), HDR with Super Resolution.
-                const bool trueHdr{!hdrSource};
+                // Without Windows HDR, SDR Super Resolution prepares the picture.
+                const bool trueHdr{!hdrSource && windowsHdr};
+                const bool decoderDirect{hdrSource || trueHdr};
                 const auto get{[&](const pl_hook* hook, const std::uint64_t hookKey)
                                {
                                    return scaling.Get(d3d,
@@ -627,8 +705,9 @@ int main()
                                                       hookKey);
                                }};
                 auto plain{get(nullptr, 0)};
-                Require(static_cast<bool>(plain) && scaling.DecoderPicture(),
-                        "without shaders the decoder picture goes direct");
+                Require(static_cast<bool>(plain) && (scaling.DecoderPicture() == decoderDirect),
+                        decoderDirect ? "without shaders the decoder picture goes direct"
+                                      : "without shaders the SDR decoder picture is prepared");
                 const int plainCode{centre(plain)};
                 auto lifted{get(bright, 1)};
                 if (!lifted)
@@ -647,15 +726,17 @@ int main()
                         "changed shaders evaluate the cached picture again");
                 const int loweredCode{centre(lowered)};
                 std::printf("RTX %s with a LUMA shader: grey %d, luma 0.9 -> %d, luma 0.1 -> %d\n",
-                            variant == 0   ? "P010 SDR + HDR"
+                            variant == 0   ? (trueHdr ? "P010 SDR + HDR" : "P010 SDR")
                             : variant == 1 ? "P010 HDR10"
-                                           : "NV12 SDR + HDR",
+                                           : (trueHdr ? "NV12 SDR + HDR" : "NV12 SDR"),
                             plainCode,
                             liftedCode,
                             loweredCode);
                 Require((liftedCode > plainCode + 20) && (loweredCode < plainCode - 20),
                         "the LUMA shader's result reaches the RTX output");
-                Require(get(nullptr, 0) && scaling.DecoderPicture(), "without shaders again: decoder picture");
+                Require(get(nullptr, 0) && (scaling.DecoderPicture() == decoderDirect),
+                        decoderDirect ? "without shaders again: decoder picture"
+                                      : "without shaders again: SDR decoder picture is prepared");
                 Require(!scaling.TakeHooksFailed(), "working shaders are not dropped");
                 plain.reset();
                 lifted.reset();
@@ -664,7 +745,7 @@ int main()
                 pl_mpv_user_shader_destroy(&dark);
                 std::puts("PASS user shaders before scaling run before RTX and refresh its cache");
             }
-            if (!hdrSource)
+            if (!hdrSource && windowsHdr)
             {
                 // Issue #78: RTX Video HDR alone with an enlarging shader before
                 // scaling. The conversion pass scales to the output size, so
@@ -724,7 +805,7 @@ int main()
                 pl_cache cache{pl_cache_create(&cacheParams)};
                 pl_gpu_set_cache(d3d->gpu, cache);
                 BackgroundCompile::Enable(d3d->gpu);
-                const bool trueHdr{!hdrSource};
+                const bool trueHdr{!hdrSource && windowsHdr};
                 RtxScaling fresh;
                 const std::string text{"//!HOOK LUMA\n//!BIND HOOKED\n//!DESC background luma\n"
                                        "vec4 hook() { return HOOKED_tex(HOOKED_pos) * 0.75; }\n"};
@@ -757,7 +838,7 @@ int main()
                     }
                 }
                 std::printf("RTX %s conversion pass: %d pictures drawn plainly while compiling\n",
-                            hdrSource ? "P010 HDR10" : "NV12 SDR + HDR",
+                            hdrSource ? "P010 HDR10" : (trueHdr ? "NV12 SDR + HDR" : "NV12 SDR"),
                             waited);
                 Require(waited > 0, "the first conversion does not wait for the compiler");
                 Require(static_cast<bool>(shaded) && (fresh.Detail().find(L"shaders first") != std::wstring::npos),

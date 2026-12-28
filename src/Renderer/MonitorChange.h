@@ -1,14 +1,18 @@
 #pragma once
 
 // Moving a host does not necessarily move/repaint its child video window.
-// Listen only to location events in this process, on the video's UI thread.
+// Listen only to location events in this process. The hook lives on
+// WinEventPump; the video window still receives the posted redraw.
 // No polling, host subclass, renderer pointer or cross-process injection.
+
+#include "Renderer/WinEventPump.h"
 
 #ifdef _WIN32
 #include <Windows.h>
 #endif
 
 #include <algorithm>
+#include <mutex>
 #include <vector>
 
 namespace MonitorChange
@@ -21,8 +25,10 @@ struct Entry
     HMONITOR monitor;
 };
 
-inline thread_local std::vector<Entry> windows;
-inline thread_local HWINEVENTHOOK hook{nullptr};
+inline std::mutex hookLock;
+inline std::mutex lock;
+inline std::vector<Entry> windows;
+inline HWINEVENTHOOK hook{nullptr};
 
 inline void Observe(const HWND changed)
 {
@@ -51,6 +57,7 @@ inline void CALLBACK Procedure([[maybe_unused]] const HWINEVENTHOOK eventHook,
 {
     if ((event == EVENT_OBJECT_LOCATIONCHANGE) && (object == OBJID_WINDOW) && (child == CHILDID_SELF))
     {
+        const std::lock_guard guard(lock);
         Observe(hwnd);
     }
 }
@@ -61,20 +68,23 @@ inline void Attach(const HWND video)
     {
         return;
     }
-    if (std::any_of(windows.begin(), windows.end(), [&](Entry& e) { return e.video == video; }))
+    const std::lock_guard serial(hookLock);
     {
-        return;
+        const std::lock_guard guard(lock);
+        if (std::any_of(windows.begin(), windows.end(), [&](Entry& e) { return e.video == video; }))
+        {
+            return;
+        }
+        if (hook)
+        {
+            windows.push_back({video, ::MonitorFromWindow(video, MONITOR_DEFAULTTONEAREST)});
+            return;
+        }
     }
-    if (!hook)
-    {
-        hook = ::SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE,
-                                 EVENT_OBJECT_LOCATIONCHANGE,
-                                 nullptr,
-                                 Procedure,
-                                 ::GetCurrentProcessId(),
-                                 0,
-                                 WINEVENT_OUTOFCONTEXT);
-    }
+    const HWINEVENTHOOK installed{
+        WinEventPump::Hook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, Procedure)};
+    const std::lock_guard guard(lock);
+    hook = installed;
     if (hook)
     {
         windows.push_back({video, ::MonitorFromWindow(video, MONITOR_DEFAULTTONEAREST)});
@@ -83,12 +93,21 @@ inline void Attach(const HWND video)
 
 inline void Detach(const HWND video)
 {
-    windows.erase(std::remove_if(windows.begin(), windows.end(), [&](Entry& e) { return e.video == video; }),
-                  windows.end());
-    if (windows.empty() && hook)
+    HWINEVENTHOOK remove{nullptr};
     {
-        ::UnhookWinEvent(hook);
-        hook = nullptr;
+        const std::lock_guard serial(hookLock);
+        const std::lock_guard guard(lock);
+        windows.erase(std::remove_if(windows.begin(), windows.end(), [&](Entry& e) { return e.video == video; }),
+                      windows.end());
+        if (windows.empty() && hook)
+        {
+            remove = hook;
+            hook = nullptr;
+        }
+    }
+    if (remove)
+    {
+        ::UnhookWinEvent(remove);
     }
 }
 } // namespace MonitorChange

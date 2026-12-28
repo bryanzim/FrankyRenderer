@@ -27,6 +27,42 @@ static void Check(const bool ok, const char* const text)
     }
 }
 
+// Hybrid laptops often drive the panel from the integrated GPU. Check every
+// adapter so the skip still sees the display when the renderer uses NVIDIA.
+[[nodiscard]] static bool WindowsHdrOn(const HWND window)
+{
+    Microsoft::WRL::ComPtr<IDXGIFactory1> factory;
+    if (FAILED(::CreateDXGIFactory1(IID_PPV_ARGS(&factory))))
+    {
+        return false;
+    }
+    const HMONITOR monitor{::MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST)};
+    for (UINT adapterIndex{0U};; ++adapterIndex)
+    {
+        Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
+        if (factory->EnumAdapters1(adapterIndex, &adapter) == DXGI_ERROR_NOT_FOUND)
+        {
+            break;
+        }
+        for (UINT outputIndex{0U};; ++outputIndex)
+        {
+            Microsoft::WRL::ComPtr<IDXGIOutput> output;
+            if (adapter->EnumOutputs(outputIndex, &output) == DXGI_ERROR_NOT_FOUND)
+            {
+                break;
+            }
+            Microsoft::WRL::ComPtr<IDXGIOutput6> output6;
+            DXGI_OUTPUT_DESC1 desc{};
+            if (SUCCEEDED(output.As(&output6)) && SUCCEEDED(output6->GetDesc1(&desc)) && (desc.Monitor == monitor) &&
+                (desc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 [[nodiscard]] static double PqToNits(const double code)
 {
     const double m1{2610. / 16384}, m2{2523. / 4096 * 128}, c1{3424. / 4096}, c2{2413. / 4096 * 32},
@@ -65,6 +101,12 @@ int main()
                                         nullptr)};
     Check(window != nullptr, "test window");
     ::ShowWindow(window, SW_SHOWNOACTIVATE);
+    if (!WindowsHdrOn(window))
+    {
+        std::puts("SKIP Windows HDR is off on this display");
+        ::DestroyWindow(window);
+        return 0;
+    }
 
     VideoFrame f;
     f.width = f.height = 64;

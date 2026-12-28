@@ -1,5 +1,15 @@
 #include "Settings/Settings.h"
 
+#ifdef _WIN32
+// Hybrid laptops default D3D11 to the integrated GPU. The 4K playback pass
+// belongs on the discrete GPU when the machine has one.
+extern "C"
+{
+    __declspec(dllexport) DWORD NvOptimusEnablement{1U};
+    __declspec(dllexport) int AmdPowerXpressRequestHighPerformance{1};
+}
+#endif
+
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
