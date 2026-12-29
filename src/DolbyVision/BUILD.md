@@ -2,10 +2,10 @@
 
 `build.cmd` builds the internal `Processor.cpp` directly into FrankyRenderer.ax. There is no separate DV filter AX, class registration or menu switch. Supported local Profile 7 FEL/MEL files are detected automatically. The player's existing splitter and base-layer decoder remain in use; FFmpeg reads matching enhancement data, and libplacebo reconstructs and processes the image.
 
-Restore normal libplacebo/MSYS2 dependencies first. In a Visual Studio x64 tools prompt:
+Restore normal libplacebo and runtime dependencies first. In a Visual Studio x64 tools prompt:
 
 ```
-python src/Tools/prepare_dv_dependencies.py --ffmpeg <local-clsid2-FFmpeg-checkout>
+python src/Tools/prepare_dv_dependencies.py --ffmpeg <local-bryanzim-FFmpeg-checkout>
 ```
 
 This checks the pinned commit in `src/deps/dv-ffmpeg.lock.json`, builds the three FFmpeg DLLs with only HEVC decoding and MKV/MP4/TS reading enabled, and restores headers and import libraries. No filter is registered by the dependency setup. Both package variants retain only their existing renderer and settings-page identities. Their installers retire their own legacy DV-filter entries when updating an existing installation, without touching the other variant.

@@ -19,7 +19,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Download prepared stable candidate
@@ -41,6 +41,19 @@ jobs:
         with:
           python-version: '3.15'
           architecture: x64
+      - name: Install Rust for libdovi
+        run: |
+          $cargoBin = Join-Path $env:USERPROFILE '.cargo\bin'
+          if (-not (Test-Path (Join-Path $cargoBin 'rustup.exe'))) {
+            Invoke-WebRequest https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe -OutFile rustup-init.exe
+            .\rustup-init.exe -y --default-toolchain stable --profile minimal
+          }
+          $env:PATH = "$cargoBin;$env:PATH"
+          Add-Content -Path $env:GITHUB_PATH -Value $cargoBin
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add x86_64-pc-windows-gnu
+          cargo install cargo-c --locked
       - name: Install build helpers
         run: python -m pip install -r requirements.txt -r requirements-dev.txt
       - name: Check code formatting before building
@@ -52,7 +65,8 @@ jobs:
             src/deps/packages
             src/build/libplacebo-runtime
             src/build/ffmpeg-runtime
-          key: windows-libplacebo-${{ hashFiles('src/deps/*lock.json', 'src/deps/patches/libplacebo/*.patch', 'src/Tools/build_libplacebo.py', 'src/Tools/build_ffmpeg.py', 'src/Tools/fetch_dependencies.py') }}
+            src/build/runtime-libs
+          key: windows-libplacebo-${{ hashFiles('src/deps/*lock.json', 'src/deps/patches/libplacebo/*.patch', 'src/Tools/build_libplacebo.py', 'src/Tools/build_ffmpeg.py', 'src/Tools/build_runtime.py', 'src/Tools/fetch_dependencies.py') }}
       - name: Restore verified dependencies
         run: |
           python src/Tools/fetch_dependencies.py

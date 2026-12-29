@@ -1,0 +1,87 @@
+[
+  {
+    "name": "zlib",
+    "version": "1.4",
+    "tag": "v1.4",
+    "commit": "99623ef7097352da7993ba614161fd6a311e046e",
+    "url": "https://codeload.github.com/madler/zlib/tar.gz/99623ef7097352da7993ba614161fd6a311e046e",
+    "sha256": "f0d590dd90243a12f551ee13359bf6c634249c55b316fa2b7dbecabe7ae9a904"
+  },
+  {
+    "name": "lcms2",
+    "version": "2.20",
+    "tag": "lcms2.20",
+    "commit": "7717fce0d85447ef3b2df0cca2e99207c15eeecd",
+    "url": "https://codeload.github.com/mm2/Little-CMS/tar.gz/7717fce0d85447ef3b2df0cca2e99207c15eeecd",
+    "sha256": "0bb5e2468da857d06218554effb99bb7cef66e85eeda658218283fae99ab99d1"
+  },
+  {
+    "name": "xxhash",
+    "version": "0.8.4",
+    "tag": "v0.8.4",
+    "commit": "c87183a77d67f7d37e3d2d1b7eaac5e7c695e4f0",
+    "url": "https://codeload.github.com/Cyan4973/xxHash/tar.gz/c87183a77d67f7d37e3d2d1b7eaac5e7c695e4f0",
+    "sha256": "ed9fa05b338a5b308eca0c25e93fe4ba8e3adfaa6f94bedf1f39b0a0d1010751"
+  },
+  {
+    "name": "vulkan-headers",
+    "version": "1.4.370",
+    "tag": "vulkan-sdk-1.4.370.0",
+    "commit": "ca4ece43971296ea761ab4d80425b2bdc142db71",
+    "url": "https://codeload.github.com/KhronosGroup/Vulkan-Headers/tar.gz/ca4ece43971296ea761ab4d80425b2bdc142db71",
+    "sha256": "f8824478c88810ab1430de1a603874158fdcf45ab9784dc4d0c30b693ccede13"
+  },
+  {
+    "name": "vulkan-loader",
+    "version": "1.4.370",
+    "tag": "vulkan-sdk-1.4.370.0",
+    "commit": "664d675319b3b59671709f9af46563ac65a51e6b",
+    "url": "https://codeload.github.com/KhronosGroup/Vulkan-Loader/tar.gz/664d675319b3b59671709f9af46563ac65a51e6b",
+    "sha256": "15988e8e44367d4051fd4d08455d2662aff5fb96c07d843e66050b942027bef5"
+  },
+  {
+    "name": "spirv-cross",
+    "version": "1.4.370",
+    "tag": "vulkan-sdk-1.4.370.0",
+    "commit": "9386697ee5848b5244ebd39009568822a9d915bb",
+    "url": "https://codeload.github.com/KhronosGroup/SPIRV-Cross/tar.gz/9386697ee5848b5244ebd39009568822a9d915bb",
+    "sha256": "092a12319ae7d8d37ed9e98664e14d86e76ca7dcbe511e9deac8f59bb8ef8614"
+  },
+  {
+    "name": "shaderc",
+    "version": "2026.5",
+    "tag": "v2026.5",
+    "commit": "a990be083b48bd2357fe0c2db553ca92ac125494",
+    "url": "https://codeload.github.com/google/shaderc/tar.gz/a990be083b48bd2357fe0c2db553ca92ac125494",
+    "sha256": "bd9da3e86f6b36d3ad38daf8571066324fb424e112bf24de137617b0688992cd"
+  },
+  {
+    "name": "glslang",
+    "version": "shaderc-2026.5",
+    "commit": "d1af4663be4afac702c852479b233a93272165b9",
+    "url": "https://codeload.github.com/KhronosGroup/glslang/tar.gz/d1af4663be4afac702c852479b233a93272165b9",
+    "sha256": "74806a9792383a064bff66be49fa205aaef241a13b4fb517ccb3a41b0a089413"
+  },
+  {
+    "name": "spirv-headers",
+    "version": "shaderc-2026.5",
+    "commit": "fb1379425b16e58dcbdda7be0f8604a7f5cdce78",
+    "url": "https://codeload.github.com/KhronosGroup/SPIRV-Headers/tar.gz/fb1379425b16e58dcbdda7be0f8604a7f5cdce78",
+    "sha256": "392a1bdee677e72186fa1bebca50231bc66a3c266ea3288a8aec5f2ff61e0074"
+  },
+  {
+    "name": "spirv-tools",
+    "version": "shaderc-2026.5",
+    "commit": "bae21b0eccf2959ae63addd37723403a30eb1070",
+    "url": "https://codeload.github.com/KhronosGroup/SPIRV-Tools/tar.gz/bae21b0eccf2959ae63addd37723403a30eb1070",
+    "sha256": "a8dc95612d2d8f75b3b5a71030043f3bfb72e5038c446d6ca49a997b50482521"
+  },
+  {
+    "name": "libdovi",
+    "version": "3.5.0",
+    "tag": "libdovi-3.5.0",
+    "commit": "c0de503453dc05ad6de34052c227e9dd5d6391a0",
+    "url": "https://codeload.github.com/quietvoid/dovi_tool/tar.gz/c0de503453dc05ad6de34052c227e9dd5d6391a0",
+    "sha256": "7ac393af08d1d5e19c55d13c366ff1d9a6cf1038f6746d46ebb287cad9b23b0d"
+  }
+]

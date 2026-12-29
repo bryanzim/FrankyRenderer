@@ -70,7 +70,7 @@ function(franky_add_test name)
   set(driver_args
     --bin-dir "$<TARGET_FILE_DIR:${name}>"
     --test "${name}"
-    --cwd "${FRANKY_SRC}")
+    --cwd "${CMAKE_CURRENT_SOURCE_DIR}")
   if(TEST_RUNNER)
     list(APPEND driver_args --runner "${TEST_RUNNER}")
   endif()

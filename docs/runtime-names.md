@@ -9,8 +9,8 @@ through `src/Tools/runtime_names.py` when assembling the installation package.
 | libplacebo-387.dll | VideoProcessing.dll |
 | libdovi.dll | DolbyVision.dll |
 | dovi.dll (Win32) | DolbyVision.dll |
-| libz-1.dll (Win32) | Compression.dll |
-| liblcms2-2.dll | ColorManagement.dll |
+| libz-1.dll / libz.dll (Win32) | Compression.dll |
+| liblcms2-2.dll / liblcms2.dll | ColorManagement.dll |
 | libshaderc_shared.dll | ShaderCompiler.dll |
 | libspirv-cross-c-shared.dll | ShaderTranslator.dll |
 | vulkan-1.dll | VulkanLoader.dll |
@@ -43,5 +43,6 @@ no old runtime filenames remain in the installation output.
 `licenses/runtime-names.json` records the original and packaged filenames and
 SHA-256 hashes of every included binary, including the renderer. Dependency
 versions, official sources and license notices remain documented separately in
-`licenses/packages.lock.json`, `licenses/libplacebo-source.lock.json`,
-`THIRD_PARTY.md` and the dependency license folder.
+`licenses/packages.lock.json`, `licenses/runtime-sources.lock.json`,
+`licenses/libplacebo-source.lock.json`, `THIRD_PARTY.md` and the dependency
+license folder.

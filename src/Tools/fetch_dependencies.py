@@ -1,6 +1,9 @@
-"""Restore hash-verified MSYS2 packages from the checked-in lock file.
+"""Restore hash-verified MinGW runtime packages, build tagged source libraries,
+and compile the pinned libplacebo fork.
 
 Python 3.15+ supplies tar.zst support. No global MSYS2 installation is needed.
+The compiler runtime DLLs stay on the MSYS2 packages; the remaining renderer
+libraries are built from deps/runtime-sources.lock.json.
 """
 import hashlib,json,pathlib,tarfile,urllib.request
 ROOT=pathlib.Path(__file__).resolve().parents[1]
@@ -18,6 +21,8 @@ def main():
         destination=ROOT/'deps/msys';destination.mkdir(parents=True,exist_ok=True)
         with tarfile.open(cache,'r:zst') as archive:archive.extractall(destination,filter='data')
         print('Verified',item['package'],flush=True)
+    from build_runtime import build as build_runtime
+    build_runtime('x64')
     from build_libplacebo import main as build_libplacebo
     build_libplacebo()
 if __name__=='__main__':main()

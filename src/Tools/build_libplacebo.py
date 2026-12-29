@@ -1,9 +1,9 @@
-"""Build the pinned upstream libplacebo locally; do not install/register a renderer.
+"""Build the pinned libplacebo fork locally; do not install/register a renderer.
 
 Requires Windows x64 and CPython 3.15 or later. Compiler packages and Python wheels are
 verified against checked-in SHA-256 locks. No global toolchain is modified.
-The patches in deps/patches/libplacebo are applied to the verified source, in
-name order; each must apply exactly or the build stops.
+The fork already contains the renderer patches. The files in
+deps/patches/libplacebo remain for license shipping.
 """
 
 import ctypes
@@ -93,9 +93,10 @@ def main():
     lock_paths = [ROOT / "deps" / name for name in (
         "libplacebo-source.lock.json", "libplacebo-build.lock.json", "libplacebo-python.lock.json")]
     source, tools, wheels = [json.loads(p.read_text()) for p in lock_paths]
-    patches = sorted(PATCHES.glob("*.patch"))
+    patches = [] if source.get("patches_applied") else sorted(PATCHES.glob("*.patch"))
     key = hashlib.sha256(b"".join(p.read_bytes() for p in lock_paths + patches)
                          + (ROOT / "deps" / "packages.lock.json").read_bytes()
+                         + (ROOT / "deps" / "runtime-sources.lock.json").read_bytes()
                          + Path(__file__).read_bytes()).hexdigest()
     WORK.mkdir(parents=True, exist_ok=True)
     stage = WORK / "stage"
@@ -193,7 +194,10 @@ def deploy(stage, source):
     for patch in sorted(PATCHES.glob("*.patch")):
         (notices / "patches").mkdir(exist_ok=True)
         shutil.copy2(patch, notices / "patches" / patch.name)
-    shutil.copy2(WORK / "toolchain/ucrt64/share/licenses/xxhash/LICENSE", notices / "xxhash-LICENSE")
+    xxhash_license = SDK / "share" / "licenses" / "xxhash" / "LICENSE"
+    if not xxhash_license.is_file():
+        xxhash_license = WORK / "toolchain/ucrt64/share/licenses/xxhash/LICENSE"
+    shutil.copy2(xxhash_license, notices / "xxhash-LICENSE")
     shutil.copy2(WORK / "python-tools/glad2-2.0.8.dist-info/LICENSE", notices / "glad-LICENSE")
 
 

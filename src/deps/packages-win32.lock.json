@@ -1,30 +1,5 @@
 [
   {
-    "package": "mingw-w64-i686-lcms2",
-    "url": "https://mirror.msys2.org/mingw/mingw32/mingw-w64-i686-lcms2-2.19.1-1-any.pkg.tar.zst",
-    "sha256": "4a1a8fce955cbad9b812b08d90742955de99487fc81d5adf6413124334313273"
-  },
-  {
-    "package": "mingw-w64-i686-libdovi",
-    "url": "https://mirror.msys2.org/mingw/mingw32/mingw-w64-i686-libdovi-3.3.1-2-any.pkg.tar.zst",
-    "sha256": "fbb2e42f70890370be7f42aa41d657637604f8c93c9e7b386f85adebb74fc123"
-  },
-  {
-    "package": "mingw-w64-i686-shaderc",
-    "url": "https://mirror.msys2.org/mingw/mingw32/mingw-w64-i686-shaderc-2024.4-1-any.pkg.tar.zst",
-    "sha256": "a38e49cacf47361b32af518649cc8f5d7f29dd9f4e18c3c7559c50e760e7f1c5"
-  },
-  {
-    "package": "mingw-w64-i686-spirv-cross",
-    "url": "https://mirror.msys2.org/mingw/mingw32/mingw-w64-i686-spirv-cross-1~1.4.304.1-1-any.pkg.tar.zst",
-    "sha256": "951fd44e9c061604ee57424280ffb2b4caae4ac8d6fd5e30e546b55b033b2d22"
-  },
-  {
-    "package": "mingw-w64-i686-vulkan-loader",
-    "url": "https://mirror.msys2.org/mingw/mingw32/mingw-w64-i686-vulkan-loader-1~1.4.363.0-1-any.pkg.tar.zst",
-    "sha256": "f98fde7ec9d9937b7aaf8cfea2571c238570e76dd1738fb82ac6fffce91b0ef7"
-  },
-  {
     "package": "mingw-w64-i686-libgcc",
     "url": "https://mirror.msys2.org/mingw/mingw32/mingw-w64-i686-libgcc-16.2.0-9-any.pkg.tar.zst",
     "sha256": "58d0473de2bf6e7a016719a1224558a5ab7422216b9cbefaf44c3e5ab5952863"
@@ -65,24 +40,14 @@
     "sha256": "71daf71371f8b661ab5e17d5c6c9e23e37d379afb48ca72100f9705f216ace53"
   },
   {
-    "package": "mingw-w64-i686-xxhash",
-    "url": "https://mirror.msys2.org/mingw/mingw32/mingw-w64-i686-xxhash-0.8.4-1-any.pkg.tar.zst",
-    "sha256": "4bc1b12e859a659de8445aa3f28df6b5598a4c455bb9032d1e0288f99b0c44cc"
-  },
-  {
-    "package": "mingw-w64-i686-vulkan-headers",
-    "url": "https://mirror.msys2.org/mingw/mingw32/mingw-w64-i686-vulkan-headers-1~1.4.363.0-1-any.pkg.tar.zst",
-    "sha256": "715ce603c1854bf69c9534f883d8b686508701641865f1a6d1f03879b40abe75"
+    "package": "mingw-w64-i686-zlib",
+    "url": "https://mirror.msys2.org/mingw/mingw32/mingw-w64-i686-zlib-1.4-3-any.pkg.tar.zst",
+    "sha256": "90f78f8d78bafba0f1d0656b2fd34aec85ac136899624852af8abea3eb647940"
   },
   {
     "package": "mingw-w64-i686-pkgconf",
     "url": "https://mirror.msys2.org/mingw/mingw32/mingw-w64-i686-pkgconf-1~3.0.9-1-any.pkg.tar.zst",
     "sha256": "f7b9e74bcd598ea526470ce5287e3d49231e8a5b5f7c229718cdb4f1218bf4b9"
-  },
-  {
-    "package": "mingw-w64-i686-zlib",
-    "url": "https://mirror.msys2.org/mingw/mingw32/mingw-w64-i686-zlib-1.4-3-any.pkg.tar.zst",
-    "sha256": "90f78f8d78bafba0f1d0656b2fd34aec85ac136899624852af8abea3eb647940"
   },
   {
     "package": "mingw-w64-i686-zstd",

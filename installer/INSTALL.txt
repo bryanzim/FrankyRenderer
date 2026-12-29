@@ -1,8 +1,9 @@
 FrankyRenderer - video renderer for PotPlayer, MPC-HC and MPC-BE
 ==============================================================================
 
-This installer registers the 64-bit renderer and, when included, the 32-bit
-renderer. Select FrankyRenderer as the video renderer in your player.
+This installer runs Install.cmd, which registers the 64-bit renderer and, when
+included, the 32-bit renderer. Uninstall runs Uninstall.cmd. Select
+FrankyRenderer as the video renderer in your player.
 
 SYSTEM REQUIREMENTS
 * Windows 11 (64-bit)

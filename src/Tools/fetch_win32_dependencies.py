@@ -1,7 +1,7 @@
-"""Restore Win32 libplacebo, MSYS2 mingw32 runtime, and pinned lavffmpeg.
+"""Restore Win32 libplacebo, mingw32 compiler runtime, source-built libraries, and pinned lavffmpeg.
 
 MSYS2 dropped the CLANG32/UCRT 32-bit environment. Win32 therefore uses the
-remaining mingw32 packages plus a from-source libplacebo and FFmpeg build.
+remaining mingw32 compiler packages plus libraries built from tagged sources.
 """
 
 from __future__ import annotations
@@ -11,9 +11,11 @@ import json
 import os
 import pathlib
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
+import time
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -66,14 +68,16 @@ def restore_runtime() -> None:
     if MSYS.exists():
         shutil.rmtree(MSYS)
     shutil.copytree(staging / "mingw32", MSYS)
+    from build_runtime import build as build_runtime
+    build_runtime("win32")
     alias_libdovi()
 
 
 def alias_libdovi() -> None:
-    """mingw32 libdovi 3.3.1 ships dovi.dll; the renderer links libdovi.dll."""
+    """Keep libdovi.dll in sync with the cargo-cinstall dovi.dll output."""
     source = MSYS / "bin" / "dovi.dll"
     destination = MSYS / "bin" / "libdovi.dll"
-    if source.is_file() and not destination.is_file():
+    if source.is_file():
         shutil.copy2(source, destination)
 
 
@@ -122,9 +126,10 @@ def host_python_tools() -> pathlib.Path:
 def placebo_build_key() -> str:
     digest = hashlib.sha256()
     digest.update(SOURCE["commit"].encode("ascii"))
-    for patch in sorted(PATCHES.glob("*.patch")):
-        digest.update(patch.name.encode("ascii"))
-        digest.update(patch.read_bytes())
+    if not SOURCE.get("patches_applied"):
+        for patch in sorted(PATCHES.glob("*.patch")):
+            digest.update(patch.name.encode("ascii"))
+            digest.update(patch.read_bytes())
     return digest.hexdigest()
 
 
@@ -142,8 +147,9 @@ def build_libplacebo() -> None:
         shutil.rmtree(source_dir)
     with tarfile.open(source_archive, "r:gz") as archive:
         archive.extractall(WORK, filter="data")
-    for patch in sorted(PATCHES.glob("*.patch")):
-        apply_patch(source_dir, patch)
+    if not SOURCE.get("patches_applied"):
+        for patch in sorted(PATCHES.glob("*.patch")):
+            apply_patch(source_dir, patch)
 
     prefix = MSYS
     cross = WORK / "i686-cross.ini"
@@ -199,13 +205,34 @@ def build_libplacebo() -> None:
     print("Built Win32 libplacebo", SOURCE["version"], flush=True)
 
 
+def remove_tree(path: pathlib.Path) -> None:
+    if not path.exists():
+        return
+
+    def unlock(function, item, _error):
+        os.chmod(item, stat.S_IWRITE)
+        function(item)
+
+    last_error = None
+    for _ in range(8):
+        try:
+            shutil.rmtree(path, onexc=unlock)
+            return
+        except OSError as error:
+            last_error = error
+            time.sleep(0.5)
+    if last_error is not None:
+        raise last_error
+
+
 def ffmpeg_source() -> pathlib.Path:
     destination = WORK / "ffmpeg-src"
     if destination.exists() and (destination / ".git").exists():
         commit = subprocess.check_output(["git", "-C", str(destination), "rev-parse", "HEAD"], text=True).strip()
-        if commit == FFMPEG_LOCK["commit"]:
+        remote = subprocess.check_output(["git", "-C", str(destination), "remote", "get-url", "origin"], text=True).strip()
+        if commit == FFMPEG_LOCK["commit"] and remote.rstrip("/").removesuffix(".git") == FFMPEG_LOCK["source"].rstrip("/").removesuffix(".git"):
             return destination
-        shutil.rmtree(destination)
+        remove_tree(destination)
     subprocess.run(
         ["git", "clone", "--filter=blob:none", FFMPEG_LOCK["source"], str(destination)],
         check=True,
@@ -280,6 +307,7 @@ def build_ffmpeg() -> None:
     }
     for name, path in built.items():
         shutil.copy2(path, LAV / "bin" / name)
+    (LAV / ".commit").write_text(FFMPEG_LOCK["commit"] + "\n", encoding="ascii")
     print("Built Win32 lavffmpeg", FFMPEG_LOCK["commit"][:12], flush=True)
 
 
@@ -340,10 +368,17 @@ def main() -> int:
     if not (MSYS / "bin" / "gcc.exe").is_file():
         restore_runtime()
     else:
+        from build_runtime import build as build_runtime
+        build_runtime("win32")
         alias_libdovi()
     if not placebo_is_current():
         build_libplacebo()
-    if not (LAV / "bin" / "avcodec-lav-63.dll").is_file():
+    stamp = LAV / ".commit"
+    if (
+        not (LAV / "bin" / "avcodec-lav-63.dll").is_file()
+        or not stamp.is_file()
+        or stamp.read_text(encoding="ascii").strip() != FFMPEG_LOCK["commit"]
+    ):
         build_ffmpeg()
     write_import_libs()
     print("Restored Win32 renderer dependencies")

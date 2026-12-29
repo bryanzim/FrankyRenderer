@@ -20,7 +20,9 @@ RUNTIME_NAMES = {
     "libplacebo-387.dll": "VideoProcessing.dll",
     "libdovi.dll": "DolbyVision.dll",
     "libz-1.dll": "Compression.dll",
+    "libz.dll": "Compression.dll",
     "liblcms2-2.dll": "ColorManagement.dll",
+    "liblcms2.dll": "ColorManagement.dll",
     "libshaderc_shared.dll": "ShaderCompiler.dll",
     "libspirv-cross-c-shared.dll": "ShaderTranslator.dll",
     "vulkan-1.dll": "VulkanLoader.dll",
@@ -99,6 +101,15 @@ def _pointer_format(pe):
     return "<I", 4, 3
 
 
+def _in_mapped_section(pe, offset):
+    for section in pe.sections:
+        start = section.PointerToRawData
+        size = section.SizeOfRawData
+        if start and start <= offset < start + size:
+            return True
+    return False
+
+
 def _frame_name_refs(pe, data, string_offset, source):
     rva = pe.get_rva_from_offset(string_offset)
     va = pe.OPTIONAL_HEADER.ImageBase + rva
@@ -120,7 +131,9 @@ def _frame_name_refs(pe, data, string_offset, source):
         found = data.find(packed, start)
         if found < 0:
             break
-        hits.append(found)
+        # Debug overlays can contain the same bytes as a relocated VA.
+        if _in_mapped_section(pe, found):
+            hits.append(found)
         start = found + 1
     if not refs or set(hits) != set(refs):
         raise ValueError(f"Unrecognized MinGW frame-table reference in {source}")

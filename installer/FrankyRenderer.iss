@@ -21,6 +21,7 @@
 #endif
 
 #define AppName "FrankyRenderer (" + CompilerName + ")"
+#define GroupName "FrankyRenderer"
 
 [Setup]
 AppId={{{#AppId}}
@@ -30,8 +31,8 @@ AppVerName={#AppName} {#AppVersion}
 AppPublisher=FrankyRenderer
 AppPublisherURL=https://github.com/mryx007/FrankyRenderer
 AppSupportURL=https://github.com/mryx007/FrankyRenderer
-DefaultDirName={autopf}\FrankyRenderer-{#CompilerName}
-DefaultGroupName={#AppName}
+DefaultDirName={autopf}\FrankyRenderer
+DefaultGroupName={#GroupName}
 DisableProgramGroupPage=yes
 LicenseFile={#StageDir}\LICENSE
 OutputDir={#OutputDir}
@@ -60,15 +61,13 @@ Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs c
 Source: "{#StageDir}\win32\*"; DestDir: "{app}\win32"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: DirExists(ExpandConstant('{#StageDir}\win32'))
 
 [Icons]
-Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
+Name: "{group}\Uninstall {#GroupName}"; Filename: "{uninstallexe}"
 
 [Run]
-Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\FrankyRenderer.ax"""; StatusMsg: "Registering the 64-bit renderer..."; Flags: runhidden
-Filename: "{syswow64}\regsvr32.exe"; Parameters: "/s ""{app}\win32\FrankyRenderer.ax"""; StatusMsg: "Registering the 32-bit renderer..."; Flags: runhidden; Check: FileExists(ExpandConstant('{app}\win32\FrankyRenderer.ax'))
+Filename: "{sys}\cmd.exe"; Parameters: "/d /c """"{app}\Install.cmd"" /s"""; WorkingDir: "{app}"; StatusMsg: "Running Install.cmd..."; Flags: runhidden waituntilterminated
 
 [UninstallRun]
-Filename: "{sys}\regsvr32.exe"; Parameters: "/s /u ""{app}\FrankyRenderer.ax"""; Flags: runhidden; RunOnceId: "UnregisterX64"
-Filename: "{syswow64}\regsvr32.exe"; Parameters: "/s /u ""{app}\win32\FrankyRenderer.ax"""; Flags: runhidden; RunOnceId: "UnregisterX86"; Check: FileExists(ExpandConstant('{app}\win32\FrankyRenderer.ax'))
+Filename: "{sys}\cmd.exe"; Parameters: "/d /c """"{app}\Uninstall.cmd"" /s"""; WorkingDir: "{app}"; Flags: runhidden waituntilterminated; RunOnceId: "UninstallCmd"
 
 [Code]
 function ProcessRunning(const ProcessName: String): Boolean;

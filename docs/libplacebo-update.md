@@ -1,9 +1,10 @@
 # libplacebo 7.387.0 with later upstream fixes
 
-FrankyRenderer builds the official libplacebo **v7.387.0** release (upstream commit
+FrankyRenderer builds our libplacebo fork at commit
+`82a60c4fe179f6caccea57c77f7ba137479dfd28`. That tree starts from the official
+**v7.387.0** release (upstream commit
 `275f7dea27924cdd34ab2e6c20e448b6bc4fab65`, released 25 October 2026) plus the fixes
-merged upstream until 2 November 2026, pinned to master commit
-`29a56f9290bacc3f7c6bd899ac7a64ec4e68c8e2`. These include PQ/ICtCp clamping and black-floor
+merged upstream until 2 November 2026, then applies the renderer patches. These include PQ/ICtCp clamping and black-floor
 scaling in the colour conversion, HLG peak scaling, ICC profiles without a positive
 luminance tag and the frame-queue reset. The API remains 387; the next release is
 offered as a pull request by the dependency-update workflow.
@@ -18,9 +19,8 @@ Our renderer-side screenshot correction is retained.
 - `src/deps/libplacebo-python.lock.json` pins the Meson/glad code-generation tools.
 - `python src/Tools/fetch_dependencies.py` restores the runtime dependencies and builds
   libplacebo locally through `src/Tools/build_libplacebo.py`. A verified cache avoids
-  rebuilding unchanged inputs. The patches in `src/deps/patches/libplacebo` are applied
-  to the verified source in name order and must match it exactly; they are part of
-  the build cache key and are shipped under `licenses/dependencies/libplacebo/patches`.
+  rebuilding unchanged inputs. The patches already live on the fork. The files in
+  `src/deps/patches/libplacebo` are shipped under `licenses/dependencies/libplacebo/patches`.
 - `0001-d3d11-dense-uav-slots.patch` numbers D3D11 UAV slots densely. Upstream reused
   the shader binding index, so a compute pass with many inputs (deinterlacing NV12
   with LUTs, at native size) put its output at UAV 8 and failed on feature level
