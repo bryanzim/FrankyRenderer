@@ -4,7 +4,9 @@
 //   test_black_bar_patterns --video W H MODE   RGBA 1024x576 at 5 fps from stdin,
 //                                              prints every crop change
 //   test_black_bar_patterns --demo RAW SRT     a test video for the player
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #ifndef DETECTOR_HEADER
 #define DETECTOR_HEADER "Renderer/BlackBarDetector.h"
 #endif

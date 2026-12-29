@@ -1203,7 +1203,14 @@ CDisp::CDisp(IUnknown *pUnk)
     hr = pUnk->QueryInterface(IID_IPin, (void **)&pp);
     if(SUCCEEDED(hr))
     {
-        CDisp::CDisp(pp);
+        // Clang rejects the historical CDisp::CDisp(pp) re-entry; copy the pin text.
+        CDisp pin(pp);
+        const size_t length{static_cast<size_t>(lstrlen(pin)) + 1U};
+        m_pString = new TCHAR[length];
+        if (m_pString)
+        {
+            (void)StringCchCopy(m_pString, length, pin);
+        }
         pp->Release();
         return;
     }

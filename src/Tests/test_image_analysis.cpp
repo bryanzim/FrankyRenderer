@@ -1,4 +1,6 @@
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #define PLACEBO_TEST_IMAGE_ANALYSIS
 
 #include "Renderer/ImageAnalysis.h"

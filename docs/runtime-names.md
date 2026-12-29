@@ -8,12 +8,15 @@ through `src/Tools/runtime_names.py` when assembling the installation package.
 |---|---|
 | libplacebo-387.dll | VideoProcessing.dll |
 | libdovi.dll | DolbyVision.dll |
+| dovi.dll (Win32) | DolbyVision.dll |
+| libz-1.dll (Win32) | Compression.dll |
 | liblcms2-2.dll | ColorManagement.dll |
 | libshaderc_shared.dll | ShaderCompiler.dll |
 | libspirv-cross-c-shared.dll | ShaderTranslator.dll |
 | vulkan-1.dll | VulkanLoader.dll |
 | libstdc++-6.dll | CppRuntime.dll |
 | libgcc_s_seh-1.dll | CompilerRuntime.dll |
+| libgcc_s_dw2-1.dll (Win32) | CompilerRuntime.dll |
 | libwinpthread-1.dll | Threading.dll |
 | avcodec-lav-63.dll | VideoCodec.dll |
 | avformat-lav-63.dll | MediaContainer.dll |
@@ -22,14 +25,17 @@ through `src/Tools/runtime_names.py` when assembling the installation package.
 
 The package transformation updates recognized PE filename tables, using a
 read-only section or available space in existing filename slots, and updates
-import, delay-import and export filename pointers. Executable
-sections, exported functions, version information and license notices remain
-unchanged. Original filenames in version information identify the upstream
-libraries. The existing bound-import cache is discarded and the PE checksum is
-recalculated.
+import, delay-import and export filename pointers. Win32 MinGW binaries also
+store the GCC runtime filename in a DWARF frame-registration table. That name
+is rewritten in place when the packaged name fits; otherwise the relocated
+code addresses that load it are retargeted to CompilerRuntime.dll. Other
+executable bytes, exported functions, version information and license notices
+remain unchanged. Original filenames in version information identify the
+upstream libraries. The existing bound-import cache is discarded and the PE
+checksum is recalculated.
 
 Packaging rejects signed binaries, unsupported delay imports, insufficient
-header space without a safe in-place alternative, and filename literals outside the recognized PE and version tables.
+header space without a safe in-place alternative, and filename literals outside the recognized PE, version and MinGW frame-registration tables.
 This requires review if a future upstream library changes its loading behavior.
 It also checks that every renamed import resolves within the package and that
 no old runtime filenames remain in the installation output.

@@ -1,5 +1,10 @@
 // A build label as Tools/build_label.py writes it for a test build.
+#if __has_include("BuildLabel.h")
+#include "BuildLabel.h"
+#endif
+#ifndef FRANKY_BUILD_LABEL
 #define FRANKY_BUILD_LABEL L"Test 20261114-1200 abc1234+"
+#endif
 
 #include "Settings/Settings.h"
 #include "UI/Direct2DFrame.h"
@@ -332,7 +337,9 @@ int wmain(int argc, wchar_t** argv)
         }
         std::array<wchar_t, 80U> title{};
         ::GetWindowTextW(host, title.data(), static_cast<int>(title.size()));
-        if (std::wcscmp(title.data(), L"FrankyRenderer Test 20261114-1200 abc1234+"))
+        const std::wstring expectedTitle{
+            FRANKY_BUILD_LABEL[0] ? std::wstring(L"FrankyRenderer ") + FRANKY_BUILD_LABEL : L"FrankyRenderer"};
+        if (title.data() != expectedTitle)
         {
             return 12;
         }

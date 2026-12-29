@@ -46,6 +46,10 @@ Our renderer-side screenshot correction is retained.
   It also keeps new pixels within the lines above and below, follows slanted edges
   up to 6 pixels and even sideways movement (news tickers) up to 8 pixels per field.
   Smooth parts finish at once, which pays for these searches.
+- `0007-win32-heap-align.patch` keeps libplacebo heap allocations 16-byte aligned
+  on Windows. mingw32 `malloc` is only 8-byte aligned, and GCC then stores into
+  D3D11 pass objects with `movaps`, which faults. Keep it while Win32 builds use
+  that allocator.
 - The matching API-387 headers, DLL and MSVC import definition are used together.
   Packaged `libplacebo-387.dll` retains the user-facing name `VideoProcessing.dll`.
 - Frame-mixing timestamps use the upstream double-precision representation.

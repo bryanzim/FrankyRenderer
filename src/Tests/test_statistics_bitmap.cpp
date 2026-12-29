@@ -1,4 +1,6 @@
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 
 #include "Renderer/ClockStatistics.h"
 #include "Renderer/ImagePosition.h"

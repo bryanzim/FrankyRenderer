@@ -1,0 +1,96 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "msvc-x64",
+      "displayName": "MSVC x64",
+      "generator": "Visual Studio 18 2026",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/build/cmake/msvc-x64"
+    },
+    {
+      "name": "msvc-x86",
+      "displayName": "MSVC Win32",
+      "generator": "Visual Studio 18 2026",
+      "architecture": "Win32",
+      "binaryDir": "${sourceDir}/build/cmake/msvc-x86"
+    },
+    {
+      "name": "clang-x64",
+      "displayName": "ClangCL x64",
+      "generator": "Visual Studio 18 2026",
+      "architecture": "x64",
+      "toolset": "ClangCL",
+      "binaryDir": "${sourceDir}/build/cmake/clang-x64"
+    },
+    {
+      "name": "clang-x86",
+      "displayName": "ClangCL Win32",
+      "generator": "Visual Studio 18 2026",
+      "architecture": "Win32",
+      "toolset": "ClangCL",
+      "binaryDir": "${sourceDir}/build/cmake/clang-x86"
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "msvc-x64",
+      "configurePreset": "msvc-x64",
+      "configuration": "Release"
+    },
+    {
+      "name": "msvc-x86",
+      "configurePreset": "msvc-x86",
+      "configuration": "Release"
+    },
+    {
+      "name": "clang-x64",
+      "configurePreset": "clang-x64",
+      "configuration": "Release"
+    },
+    {
+      "name": "clang-x86",
+      "configurePreset": "clang-x86",
+      "configuration": "Release"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "msvc-x64",
+      "configurePreset": "msvc-x64",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "msvc-x86",
+      "configurePreset": "msvc-x86",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "clang-x64",
+      "configurePreset": "clang-x64",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "clang-x86",
+      "configurePreset": "clang-x86",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}

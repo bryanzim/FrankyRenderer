@@ -1,4 +1,6 @@
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 
 #include "Renderer/NativeHdrDisplay.h"
 #include "Renderer/NativeHdrSwapchain.h"

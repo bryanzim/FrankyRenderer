@@ -1,9 +1,6 @@
 // libplacebo integration uses only its public API. No existing MPC pixel path.
 #pragma comment(lib, "gdi32.lib")
-// Adopting an external device does not make libplacebo load D3D11.dll.
-// Keep a normal loader dependency while our COM objects retain that device.
-// Otherwise a dynamically loading host can unload the runtime before Release.
-#pragma comment(linker, "/include:__imp_D3D11CreateDevice")
+#pragma comment(lib, "d3d11.lib")
 
 #include "Renderer/Backend.h"
 
@@ -87,6 +84,11 @@
 #include <utility>
 
 using Microsoft::WRL::ComPtr;
+
+// Adopting an external device does not make libplacebo load D3D11.dll.
+// Keep a normal loader dependency while our COM objects retain that device.
+// Otherwise a dynamically loading host can unload the runtime before Release.
+[[maybe_unused]] static const auto d3d11CreateDevice{&::D3D11CreateDevice};
 
 struct PlaceboBackend::State
 {

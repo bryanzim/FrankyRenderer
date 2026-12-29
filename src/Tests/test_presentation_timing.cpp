@@ -1,4 +1,6 @@
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 
 #include "Renderer/MotionTiming.h"
 #include "Renderer/PresentationMeasurement.h"

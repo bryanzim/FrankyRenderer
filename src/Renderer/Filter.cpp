@@ -2166,15 +2166,67 @@ STDMETHODIMP Renderer::GetService(REFGUID service, REFIID id, void** out)
 struct ProcAmpControl
 {
     DWORD flag;
-    DXVA2_Fixed32 DXVA2_ProcAmpValues::* member;
     float min, max, neutral, step;
 };
 
 static constexpr std::array<ProcAmpControl, 4U> procAmpControls{
-    {{DXVA2_ProcAmp_Brightness, &DXVA2_ProcAmpValues::Brightness, -100, 100, 0, 1},
-     {DXVA2_ProcAmp_Contrast, &DXVA2_ProcAmpValues::Contrast, 0, 2, 1, .01f},
-     {DXVA2_ProcAmp_Hue, &DXVA2_ProcAmpValues::Hue, -180, 180, 0, 1},
-     {DXVA2_ProcAmp_Saturation, &DXVA2_ProcAmpValues::Saturation, 0, 2, 1, .01f}}};
+    {{DXVA2_ProcAmp_Brightness, -100, 100, 0, 1},
+     {DXVA2_ProcAmp_Contrast, 0, 2, 1, .01f},
+     {DXVA2_ProcAmp_Hue, -180, 180, 0, 1},
+     {DXVA2_ProcAmp_Saturation, 0, 2, 1, .01f}}};
+
+static void CopyProcAmpField(DXVA2_ProcAmpValues& destination,
+                             const DXVA2_ProcAmpValues& source,
+                             const DWORD flag)
+{
+    if (flag == DXVA2_ProcAmp_Brightness)
+    {
+        destination.Brightness = source.Brightness;
+    }
+    else if (flag == DXVA2_ProcAmp_Contrast)
+    {
+        destination.Contrast = source.Contrast;
+    }
+    else if (flag == DXVA2_ProcAmp_Hue)
+    {
+        destination.Hue = source.Hue;
+    }
+    else if (flag == DXVA2_ProcAmp_Saturation)
+    {
+        destination.Saturation = source.Saturation;
+    }
+}
+
+[[nodiscard]] static const DXVA2_Fixed32& ProcAmpField(const DXVA2_ProcAmpValues& values, const DWORD flag)
+{
+    if (flag == DXVA2_ProcAmp_Contrast)
+    {
+        return values.Contrast;
+    }
+    if (flag == DXVA2_ProcAmp_Hue)
+    {
+        return values.Hue;
+    }
+    if (flag == DXVA2_ProcAmp_Saturation)
+    {
+        return values.Saturation;
+    }
+    return values.Brightness;
+}
+
+// The SDK helpers cast a float through HIWORD/LOWORD. Clang can miscompile that
+// in this translation unit, so ProcAmp uses an integer 16.16 conversion.
+[[nodiscard]] static DXVA2_Fixed32 ProcAmpFixed(const float value)
+{
+    DXVA2_Fixed32 fixed{};
+    fixed.ll = static_cast<LONG>(value * 65536.f);
+    return fixed;
+}
+
+[[nodiscard]] static float ProcAmpFloat(const DXVA2_Fixed32 fixed)
+{
+    return static_cast<float>(fixed.ll) / 65536.f;
+}
 
 STDMETHODIMP Renderer::GetProcAmpRange(const DWORD property, DXVA2_ValueRange* range)
 {
@@ -2186,10 +2238,7 @@ STDMETHODIMP Renderer::GetProcAmpRange(const DWORD property, DXVA2_ValueRange* r
     {
         if (property == c.flag)
         {
-            *range = {::DXVA2FloatToFixed(c.min),
-                      ::DXVA2FloatToFixed(c.max),
-                      ::DXVA2FloatToFixed(c.neutral),
-                      ::DXVA2FloatToFixed(c.step)};
+            *range = {ProcAmpFixed(c.min), ProcAmpFixed(c.max), ProcAmpFixed(c.neutral), ProcAmpFixed(c.step)};
             return S_OK;
         }
     }
@@ -2211,7 +2260,7 @@ STDMETHODIMP Renderer::GetProcAmpValues(const DWORD flags, DXVA2_ProcAmpValues* 
     {
         if (flags & c.flag)
         {
-            values->*c.member = procAmp.*c.member;
+            CopyProcAmpField(*values, procAmp, c.flag);
         }
     }
     return S_OK;
@@ -2229,22 +2278,22 @@ STDMETHODIMP Renderer::SetProcAmpValues(const DWORD flags, DXVA2_ProcAmpValues* 
     }
     Trace("Host ProcAmp flags=%lu brightness=%.3f contrast=%.3f hue=%.3f saturation=%.3f",
           static_cast<unsigned long>(flags),
-          ::DXVA2FixedToFloat(values->Brightness),
-          ::DXVA2FixedToFloat(values->Contrast),
-          ::DXVA2FixedToFloat(values->Hue),
-          ::DXVA2FixedToFloat(values->Saturation));
+          ProcAmpFloat(values->Brightness),
+          ProcAmpFloat(values->Contrast),
+          ProcAmpFloat(values->Hue),
+          ProcAmpFloat(values->Saturation));
     CAutoLock guard(&m_InterfaceLock);
     auto next{procAmp};
     for (auto& c : procAmpControls)
     {
         if (flags & c.flag)
         {
-            const auto value{values->*c.member};
-            if ((value.ll < ::DXVA2FloatToFixed(c.min).ll) || (value.ll > ::DXVA2FloatToFixed(c.max).ll))
+            CopyProcAmpField(next, *values, c.flag);
+            const DXVA2_Fixed32& field{ProcAmpField(next, c.flag)};
+            if ((field.ll < ProcAmpFixed(c.min).ll) || (field.ll > ProcAmpFixed(c.max).ll))
             {
                 return E_INVALIDARG;
             }
-            next.*c.member = value;
         }
     }
     if (!std::memcmp(&next, &procAmp, sizeof(next)))
@@ -2252,10 +2301,10 @@ STDMETHODIMP Renderer::SetProcAmpValues(const DWORD flags, DXVA2_ProcAmpValues* 
         return S_OK;
     }
     procAmp = next;
-    backend.SetProcAmp(::DXVA2FixedToFloat(next.Brightness) / 100.f,
-                       ::DXVA2FixedToFloat(next.Contrast),
-                       ::DXVA2FixedToFloat(next.Hue) * (std::numbers::pi_v<float> / 180.f),
-                       ::DXVA2FixedToFloat(next.Saturation));
+    backend.SetProcAmp(ProcAmpFloat(next.Brightness) / 100.f,
+                       ProcAmpFloat(next.Contrast),
+                       ProcAmpFloat(next.Hue) * (std::numbers::pi_v<float> / 180.f),
+                       ProcAmpFloat(next.Saturation));
     return Flt_SetBool("cmd_redraw", true);
 }
 

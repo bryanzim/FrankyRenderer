@@ -1,6 +1,8 @@
 // Every catalogue shader must load from the shipped folder and parse; the
 // RAVU Zoom variants must also render a 2x upscale of a YCbCr frame.
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 
 #include "Renderer/BackgroundCompile.h"
 #include "Renderer/ShaderHooks.h"

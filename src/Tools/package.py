@@ -9,7 +9,8 @@ import shutil
 import pefile
 
 from runtime_names import (
-    OBSOLETE_RUNTIME_NAMES, RUNTIME_NAMES, packaged_name, verify_runtime, write_packaged_binary
+    OBSOLETE_RUNTIME_NAMES, RUNTIME_NAMES, WIN32_IMPORT_ALIASES,
+    packaged_name, verify_runtime, write_packaged_binary
 )
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -17,23 +18,26 @@ OUT = ROOT.parent / "dist"
 SOURCE = ROOT / "build/bin"
 
 
-def main(out=OUT, source=SOURCE):
+def main(out=OUT, source=SOURCE, msys_licenses=None, ffmpeg_licenses=None, packages_lock=None):
+    msys_licenses = pathlib.Path(msys_licenses or ROOT / "deps/msys/ucrt64/share/licenses")
+    ffmpeg_licenses = pathlib.Path(ffmpeg_licenses or ROOT / "deps/lavffmpeg/licenses")
+    packages_lock = pathlib.Path(packages_lock or ROOT / "deps/packages.lock.json")
     with pefile.PE(str(source / "FrankyRenderer.ax")) as binary:
         descriptions = [table.entries.get(b"FileDescription", b"")
                         for group in getattr(binary, "FileInfo", []) for item in group
                         for table in getattr(item, "StringTable", [])]
         if b"FrankyRenderer" not in descriptions:
             raise ValueError("Renderer binary does not match the native package")
+        aliases = WIN32_IMPORT_ALIASES if binary.FILE_HEADER.Machine == 0x14C else None
     out.mkdir(parents=True, exist_ok=True)
     for obsolete in ("Install.vbs", "Uninstall.vbs", "Installieren.vbs", "Entfernen.vbs"):
         (out / obsolete).unlink(missing_ok=True)
 
     available = {
         p.name.lower(): p
-        for p in SOURCE.iterdir()
+        for p in source.iterdir()
         if p.suffix.lower() in (".dll", ".ax")
     }
-    available.update({p.name.lower(): p for p in source.iterdir() if p.suffix.lower() in (".dll", ".ax")})
     pending = ["frankyrenderer.ax"]
     seen = set()
     runtime_manifest = []
@@ -43,7 +47,7 @@ def main(out=OUT, source=SOURCE):
             continue
         seen.add(name)
         path = available[name]
-        if path.suffix.lower() == ".dll" and name not in RUNTIME_NAMES:
+        if path.suffix.lower() == ".dll" and name not in RUNTIME_NAMES and not (aliases and name in aliases):
             raise ValueError(f"No package name assigned to dependency: {path.name}")
         pe = pefile.PE(str(path), fast_load=True)
         pe.parse_data_directories(
@@ -58,8 +62,8 @@ def main(out=OUT, source=SOURCE):
                 if dependency in available:
                     pending.append(dependency)
         pe.close()
-        destination = out / packaged_name(path.name)
-        write_packaged_binary(path, destination)
+        destination = out / packaged_name(path.name, aliases)
+        write_packaged_binary(path, destination, aliases)
         runtime_manifest.append({
             "original": path.name,
             "packaged": destination.name,
@@ -95,16 +99,16 @@ def main(out=OUT, source=SOURCE):
     shutil.copy2(ROOT / "Shaders/source.json", licenses / "adaptive-sharpen/source.json")
     (licenses / "runtime-names.json").write_text(json.dumps(runtime_manifest, indent=2) + "\n")
     shutil.copytree(
-        ROOT / "deps/msys/ucrt64/share/licenses",
+        msys_licenses,
         licenses / "dependencies",
         dirs_exist_ok=True,
     )
-    shutil.copy2(ROOT / "deps/packages.lock.json", licenses / "packages.lock.json")
+    shutil.copy2(packages_lock, licenses / "packages.lock.json")
     shutil.copy2(ROOT / "deps/libplacebo-source.lock.json", licenses / "libplacebo-source.lock.json")
     shutil.copy2(ROOT.parent / "LICENSE", out / "LICENSE")
     shutil.copy2(ROOT.parent / "THIRD_PARTY.md", out / "THIRD_PARTY.md")
 
-    shutil.copytree(ROOT / "deps/lavffmpeg/licenses", licenses / "ffmpeg", dirs_exist_ok=True)
+    shutil.copytree(ffmpeg_licenses, licenses / "ffmpeg", dirs_exist_ok=True)
     shutil.copy2(ROOT / "deps/dv-ffmpeg.lock.json", licenses / "ffmpeg/source-and-runtime.json")
     (licenses / "nvapi").mkdir(exist_ok=True)
     for name in ("LICENSE.txt", "source.json"):

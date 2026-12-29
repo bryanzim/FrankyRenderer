@@ -19,3 +19,31 @@ The FFmpeg inputs for integrated DV processing are an additional prerequisite, s
 
 All build sources are under `src`, including the required compatibility interfaces and DirectShow BaseClasses in `src/DirectShow`. FrankyRenderer uses its own libplacebo/D3D11 rendering path.
 
+## CMake
+
+CMake 3.25 or later can build the same renderer and tests with Visual Studio 2026. The presets cover MSVC and ClangCL, x64 and Win32:
+
+```powershell
+cmake --preset msvc-x64
+cmake --build --preset msvc-x64
+ctest --preset msvc-x64
+```
+
+Replace `msvc-x64` with `msvc-x86`, `clang-x64`, or `clang-x86`. Each preset writes to `build/cmake/<preset>/bin/Release`. Restore the architecture's libraries before configuring: x64 uses `src/deps/msys/ucrt64` and `src/deps/lavffmpeg`; Win32 uses `src/deps/msys/mingw32` and `src/deps/lavffmpeg-win32`. Restore Win32 libraries with `python src/Tools/fetch_win32_dependencies.py` from a Visual Studio tools prompt. That restore rebuilds Win32 libplacebo when the source or patches change, including the 16-byte heap alignment Win32 needs. `.\build.cmd` remains the scripted x64 MSVC product build.
+
+CTest runs the native tests through `src/Tests/ctest_driver.py`, which gives each check disposable settings. File playback, renderer comparison, black-bar film tests, the interactive Direct2D UI demo, and paused-seek without `-DFRANKY_TEST_VIDEO=` are built and left for their existing harnesses. Win32 CTest uses the same driver; paused-seek stays unrun there because the restored LAV Filters are x64.
+
+## Installers
+
+Inno Setup 7 builds one installer per compiler from the CMake outputs. Each installer contains the x64 renderer and, when the matching Win32 tree is present, the 32-bit renderer:
+
+```powershell
+cmake --build --preset msvc-x64
+cmake --build --preset msvc-x86
+cmake --build --preset clang-x64
+cmake --build --preset clang-x86
+python src/Tools/build_installers.py
+```
+
+The setup files are written to `releases/installers`. Pass `--compiler msvc` or `--compiler clang` to build one of them. The installers register the filter; they do not replace the ZIP produced by `package_release.py`.
+

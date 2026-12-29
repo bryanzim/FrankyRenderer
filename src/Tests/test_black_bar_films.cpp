@@ -3,7 +3,9 @@
 //   test_black_bar_films RUNS SEED FILE...    random sessions, prints a summary
 //   test_black_bar_films one SEED FILE...     one session with every event
 // A recording holds the brightest RGB channel as 1024x576 bytes at 5 fps.
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 
 #include "Renderer/BlackBarDetector.h"
 

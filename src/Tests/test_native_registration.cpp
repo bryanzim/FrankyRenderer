@@ -1,5 +1,7 @@
 // FrankyRenderer native registration integration test. GPL-3.0-or-later.
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 
 #ifdef _WIN32
 #include <Windows.h>
