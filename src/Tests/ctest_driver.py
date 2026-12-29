@@ -49,7 +49,12 @@ def main() -> int:
 
     bin_dir = options.bin_dir.resolve()
     environment = os.environ.copy()
-    environment["PATH"] = str(bin_dir) + os.pathsep + environment.get("PATH", "")
+    path_entries = [str(bin_dir)]
+    if "--lav" in extra:
+        lav_index = extra.index("--lav")
+        if lav_index + 1 < len(extra):
+            path_entries.append(extra[lav_index + 1])
+    environment["PATH"] = os.pathsep.join(path_entries) + os.pathsep + environment.get("PATH", "")
     executable = bin_dir / (options.test + ".exe")
     if not executable.is_file():
         print("FAIL missing", executable)

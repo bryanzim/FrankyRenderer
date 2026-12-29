@@ -35,6 +35,7 @@ FILTER_FLAGS = (
     'eos', 'yadif', 'force-bff', 'motion', 'sharpen', 'measure', 'startup',
     'mpcbe-owner', 'rtx', 'rtx-hdr', 'focus', 'mixed-weave', 'mixed-order', 'field-duration', 'frame-step', 'sparse',
     'hiccup', 'small-queues', 'queue-change', 'profile-key', 'control', 'hdr-source', 'still', 'dvd',
+    'snapshot',
 )
 
 

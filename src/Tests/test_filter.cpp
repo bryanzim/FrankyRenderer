@@ -2104,22 +2104,30 @@ int wmain(int argc, wchar_t** argv)
         Check(ContentProfiles::Save(anime) && (Shortcuts::AssignProfile(L"Anime", VK_F7) < 0) ? S_OK : E_FAIL,
               "profile with its own key");
         pump(1100); // the renderer reads keys at most once a second
+        const auto waitRow{[&](const auto& ready)
+                           {
+                               std::wstring row;
+                               const DWORD until{::GetTickCount() + 2500U};
+                               do
+                               {
+                                   pump(50);
+                                   row = profileRow();
+                               } while (!ready(row) && (::GetTickCount() < until));
+                               return row;
+                           }};
         const auto before{profileRow()};
         ::PostMessageW(video, WM_KEYDOWN, VK_F7, 1);
-        pump(700);
-        auto chosen{profileRow()};
+        auto chosen{waitRow([](const std::wstring& row) { return row.find(L"Anime (shortcut)") != std::wstring::npos; })};
         ::PostMessageW(video, WM_KEYDOWN, VK_F7, 1);
-        pump(700);
-        auto back{profileRow()};
+        auto back{waitRow([](const std::wstring& row) { return row.find(L"Anime") == std::wstring::npos; })};
         // Main's key: Main for this file, pressed again automatic.
         Check(Shortcuts::Assign(Shortcuts::Action::MainProfile, VK_F8) < 0 ? S_OK : E_FAIL, "Main's own key");
         pump(1100);
         ::PostMessageW(video, WM_KEYDOWN, VK_F8, 1);
-        pump(700);
-        const auto mainRow{profileRow()};
+        const auto mainRow{waitRow(
+            [](const std::wstring& row) { return row.find(L"Main (shortcut)") != std::wstring::npos; })};
         ::PostMessageW(video, WM_KEYDOWN, VK_F8, 1);
-        pump(700);
-        auto automatic{profileRow()};
+        auto automatic{waitRow([](const std::wstring& row) { return row.find(L"(shortcut)") == std::wstring::npos; })};
         const bool ok{
             (before.find(L"Anime") == std::wstring::npos) && (chosen.find(L"Anime (shortcut)") != std::wstring::npos) &&
             (back.find(L"Anime") == std::wstring::npos) && (mainRow.find(L"Main (shortcut)") != std::wstring::npos) &&

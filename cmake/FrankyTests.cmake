@@ -120,6 +120,39 @@ franky_add_test(test_filter_gpu
   ARGS --gpu
   LIBS BaseClasses strmiids d3d11 user32 gdi32 ole32 oleaut32 winmm uuid advapi32)
 
+# Existing test_filter scenarios. Each one reuses the same executable.
+function(franky_add_filter_scenario name)
+  cmake_parse_arguments(SCENARIO "GPU" "TIMEOUT" "ARGS" ${ARGN})
+  if(NOT SCENARIO_TIMEOUT)
+    set(SCENARIO_TIMEOUT 90)
+  endif()
+  add_test(NAME ${name}
+    COMMAND "${Python3_EXECUTABLE}" "${FRANKY_TEST_DRIVER}"
+      --bin-dir "$<TARGET_FILE_DIR:test_filter>"
+      --test test_filter
+      --cwd "${CMAKE_CURRENT_SOURCE_DIR}"
+      -- ${SCENARIO_ARGS})
+  set_tests_properties(${name} PROPERTIES
+    TIMEOUT ${SCENARIO_TIMEOUT}
+    SKIP_RETURN_CODE 77
+    RESOURCE_LOCK gpu
+    RUN_SERIAL TRUE)
+endfunction()
+
+foreach(scenario
+    nv12 p016 srv interlaced bff weave eos yadif force-bff motion sharpen
+    startup mpcbe-owner focus mixed-weave mixed-order field-duration frame-step
+    sparse hiccup small-queues profile-key control hdr-source still snapshot)
+  franky_add_filter_scenario(test_filter_${scenario} ARGS --${scenario})
+endforeach()
+franky_add_filter_scenario(test_filter_measure TIMEOUT 180 ARGS --measure)
+franky_add_filter_scenario(test_filter_queue_change TIMEOUT 180 ARGS --queue-change)
+franky_add_filter_scenario(test_filter_dvd TIMEOUT 180 ARGS --dvd)
+franky_add_filter_scenario(test_filter_gpu_nv12 ARGS --gpu --nv12)
+franky_add_filter_scenario(test_filter_gpu_p016 ARGS --gpu --p016)
+franky_add_filter_scenario(test_filter_gpu_srv ARGS --gpu --srv)
+franky_add_filter_scenario(test_filter_flush_race ARGS --gpu --flush-race)
+
 franky_add_test(test_sdr_present RUNNER sdr-present GPU DEFINES PLACEBO_TEST_PRESENT_PIXELS OBJECTS franky_backend_pixels LIBS ${FRANKY_PIXEL_LIBS})
 franky_add_test(test_gamma_present RUNNER gamma-present GPU DEFINES PLACEBO_TEST_PRESENT_PIXELS OBJECTS franky_backend_pixels LIBS ${FRANKY_PIXEL_LIBS})
 franky_add_test(test_sdr_target RUNNER sdr-target GPU OBJECTS franky_backend LIBS ${FRANKY_BACKEND_LIBS})
@@ -198,6 +231,88 @@ franky_add_test(test_dovi_mapping
     "${FRANKY_SRC}/Tests/test_dovi_mapping.cpp"
     "${FRANKY_SRC}/Renderer/PixelLayout.cpp"
   LIBS ${FRANKY_PLACEBO_LIBS} strmiids uuid ole32 user32)
+franky_add_test(test_dovi_rpu
+  LIBS ${FRANKY_PLACEBO_LIBS}
+       "${FRANKY_LAV_ROOT}/lib/avutil-lav-61.lib"
+       "${FRANKY_LAV_ROOT}/lib/libdovi.lib"
+       d3d11)
+franky_add_test(test_bluray_playlist
+  LIBS ${FRANKY_PLACEBO_LIBS}
+       "${FRANKY_LAV_ROOT}/lib/avformat-lav-63.lib"
+       "${FRANKY_LAV_ROOT}/lib/avcodec-lav-63.lib"
+       "${FRANKY_LAV_ROOT}/lib/avutil-lav-61.lib"
+       "${FRANKY_LAV_ROOT}/lib/libdovi.lib"
+       d3d11 d3dcompiler)
+franky_add_test(test_bluray_layers
+  LIBS ${FRANKY_PLACEBO_LIBS}
+       "${FRANKY_LAV_ROOT}/lib/avformat-lav-63.lib"
+       "${FRANKY_LAV_ROOT}/lib/avcodec-lav-63.lib"
+       "${FRANKY_LAV_ROOT}/lib/avutil-lav-61.lib"
+       "${FRANKY_LAV_ROOT}/lib/libdovi.lib"
+       d3d11 d3dcompiler)
+franky_add_test(test_enhancement_rpu
+  LIBS ${FRANKY_PLACEBO_LIBS}
+       "${FRANKY_LAV_ROOT}/lib/avformat-lav-63.lib"
+       "${FRANKY_LAV_ROOT}/lib/avcodec-lav-63.lib"
+       "${FRANKY_LAV_ROOT}/lib/avutil-lav-61.lib"
+       "${FRANKY_LAV_ROOT}/lib/libdovi.lib"
+       d3d11 d3dcompiler)
+franky_add_test(test_enhancement_mel
+  LIBS ${FRANKY_PLACEBO_LIBS}
+       "${FRANKY_LAV_ROOT}/lib/avformat-lav-63.lib"
+       "${FRANKY_LAV_ROOT}/lib/avcodec-lav-63.lib"
+       "${FRANKY_LAV_ROOT}/lib/avutil-lav-61.lib"
+       "${FRANKY_LAV_ROOT}/lib/libdovi.lib"
+       d3d11 d3dcompiler)
+franky_add_test(test_pixel_format
+  SOURCES
+    "${FRANKY_SRC}/Tests/test_pixel_format.cpp"
+    "${FRANKY_SRC}/Renderer/MediaFormat.cpp"
+    "${FRANKY_SRC}/Renderer/PixelLayout.cpp"
+  LIBS ${FRANKY_PLACEBO_LIBS} strmiids ole32 user32)
+franky_add_test(test_media_color
+  SOURCES
+    "${FRANKY_SRC}/Tests/test_media_color.cpp"
+    "${FRANKY_SRC}/Renderer/MediaFormat.cpp"
+    "${FRANKY_SRC}/Renderer/PixelLayout.cpp"
+  LIBS ${FRANKY_PLACEBO_LIBS} strmiids ole32 user32)
+franky_add_test(test_base_layer_sei
+  LIBS ${FRANKY_PLACEBO_LIBS}
+       "${FRANKY_LAV_ROOT}/lib/avformat-lav-63.lib"
+       "${FRANKY_LAV_ROOT}/lib/avcodec-lav-63.lib"
+       "${FRANKY_LAV_ROOT}/lib/avutil-lav-61.lib"
+       "${FRANKY_LAV_ROOT}/lib/libdovi.lib"
+       d3d11 d3dcompiler)
+franky_add_test(test_dv_sample
+  LIBS d3d11 ole32 strmiids uuid)
+franky_add_test(test_side_data
+  SOURCES
+    "${FRANKY_SRC}/Tests/test_side_data.cpp"
+    "${FRANKY_SRC}/Renderer/SideDataAllocator.cpp"
+    "${FRANKY_SRC}/Renderer/MediaSampleSideData.cpp"
+  LIBS BaseClasses strmiids ole32 oleaut32 winmm uuid user32)
+franky_add_test(test_hdr_side_data
+  SOURCES
+    "${FRANKY_SRC}/Tests/test_hdr_side_data.cpp"
+    "${FRANKY_SRC}/Renderer/MediaFormat.cpp"
+    "${FRANKY_SRC}/Renderer/PixelLayout.cpp"
+  LIBS ${FRANKY_PLACEBO_LIBS} strmiids ole32 user32)
+franky_add_test(test_shader_cache LIBS ${FRANKY_PLACEBO_LIBS})
+franky_add_test(test_statistics_order)
+franky_add_test(test_source_codec LIBS strmiids)
+franky_add_test(test_control_helpers LIBS user32)
+franky_add_test(test_field_sample LIBS ${FRANKY_PLACEBO_LIBS} d3d11 strmiids)
+franky_add_test(test_settings_bounds
+  SOURCES "${FRANKY_SRC}/Tests/test_settings_bounds.cpp" "${FRANKY_SRC}/Settings/Settings.cpp"
+  LIBS ${FRANKY_PLACEBO_LIBS} advapi32)
+franky_add_test(test_lut_parse
+  SOURCES
+    "${FRANKY_SRC}/Tests/test_lut_parse.cpp"
+    "${FRANKY_SRC}/Renderer/ColorManagement.cpp"
+  LIBS ${FRANKY_PLACEBO_LIBS})
+franky_add_test(test_settings_journal
+  SOURCES "${FRANKY_SRC}/Tests/test_settings_journal.cpp" "${FRANKY_SRC}/Settings/Settings.cpp"
+  LIBS ${FRANKY_PLACEBO_LIBS} advapi32 user32)
 franky_add_test(test_dv_status LIBS ${FRANKY_PLACEBO_LIBS})
 franky_add_test(test_image_analysis GPU
   LIBS ${FRANKY_PLACEBO_LIBS} d3d11 dxgi user32 gdi32)
@@ -263,6 +378,7 @@ franky_add_test(test_registration RUNNER registration
   LIBS ole32 advapi32)
 franky_add_test(test_monitor_change RUNNER monitor-change
   LIBS user32)
+franky_add_test(test_resize_gesture LIBS user32)
 franky_add_test(test_motion_timing RUNNER motion-timing
   LIBS user32)
 franky_add_test(test_presentation_timing
@@ -274,9 +390,9 @@ franky_add_test(test_video_background LIBS user32 gdi32)
 franky_add_test(test_subtitle_lifetime
   ARGS "$<TARGET_FILE:FrankyRenderer>"
   LIBS ole32 strmiids uuid)
-set(FRANKY_TEST_VIDEO "" CACHE FILEPATH "Optional video file for test_paused_seek")
+set(FRANKY_TEST_VIDEO "" CACHE FILEPATH "Optional video file for test_paused_seek and test_file_playback")
+set(FRANKY_PAUSED_SEEK_FILTERS "${FRANKY_SRC}/deps/lavfilters")
 if((CMAKE_SIZEOF_VOID_P EQUAL 8) AND FRANKY_TEST_VIDEO)
-  set(FRANKY_PAUSED_SEEK_FILTERS "${FRANKY_SRC}/deps/lavfilters")
   franky_add_test(test_paused_seek GPU TIMEOUT 90
     ARGS "$<TARGET_FILE:FrankyRenderer>" "${FRANKY_PAUSED_SEEK_FILTERS}" "${FRANKY_TEST_VIDEO}"
     SKIP_UNLESS "${FRANKY_PAUSED_SEEK_FILTERS}/LAVVideo.ax" "${FRANKY_TEST_VIDEO}"
@@ -294,6 +410,25 @@ franky_add_test(test_native_registration
 
 franky_add_test(test_file_playback NO_RUN
   LIBS strmiids ole32 oleaut32 user32 gdi32)
+if((CMAKE_SIZEOF_VOID_P EQUAL 8) AND FRANKY_TEST_VIDEO)
+  add_test(NAME test_file_playback
+    COMMAND "${Python3_EXECUTABLE}" "${FRANKY_TEST_DRIVER}"
+      --bin-dir "$<TARGET_FILE_DIR:test_file_playback>"
+      --test test_file_playback
+      --cwd "${CMAKE_CURRENT_SOURCE_DIR}"
+      --skip-unless "${FRANKY_PAUSED_SEEK_FILTERS}/LAVVideo.ax"
+      --skip-unless "${FRANKY_TEST_VIDEO}"
+      -- "${FRANKY_TEST_VIDEO}"
+         --dll "$<TARGET_FILE:FrankyRenderer>"
+         --lav "${FRANKY_PAUSED_SEEK_FILTERS}"
+         --hw dxva2
+         --seconds 3)
+  set_tests_properties(test_file_playback PROPERTIES
+    TIMEOUT 180
+    SKIP_RETURN_CODE 77
+    RESOURCE_LOCK gpu
+    RUN_SERIAL TRUE)
+endif()
 franky_add_test(test_renderer_comparison NO_RUN)
 franky_add_test(test_black_bar_films NO_RUN)
 

@@ -66,6 +66,8 @@ class EnhancementReader
         Residual
     } mode = Mode::Unknown;
 
+  public:
+    // NAL units of one enhancement access unit, length-prefixed or Annex B.
     [[nodiscard]] static std::vector<std::uint8_t>
     Rpu(const std::uint8_t* const bytes, const std::size_t size, const int lengths)
     {
@@ -117,6 +119,7 @@ class EnhancementReader
         return result;
     }
 
+  private:
     void Push(AVPacket* const value, const int lengths)
     {
         if (mode != Mode::Residual)
