@@ -336,7 +336,7 @@ template <class T> void Decode(const std::string& text, T& value)
         if constexpr (std::is_same_v<Char, wchar_t>)
         {
             const int count{::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, decoded.c_str(), -1, nullptr, 0)};
-            if (!count || (count > capacity))
+            if ((count <= 0) || (static_cast<std::size_t>(count) > capacity))
             {
                 throw std::runtime_error("Invalid or oversized text value.");
             }

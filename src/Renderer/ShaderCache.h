@@ -183,13 +183,14 @@ class ShaderCache
         Header header;
         LARGE_INTEGER size{};
         DWORD read{0U};
-        bool good{::GetFileSizeEx(input, &size) && (size.QuadPart >= sizeof(Header)) &&
-                  (size.QuadPart <= Limit + sizeof(Header)) &&
+        const LONGLONG headerBytes{static_cast<LONGLONG>(sizeof(Header))};
+        bool good{::GetFileSizeEx(input, &size) && (size.QuadPart >= headerBytes) &&
+                  (size.QuadPart <= static_cast<LONGLONG>(Limit) + headerBytes) &&
                   ReadFile(input, &header, sizeof(header), &read, nullptr) && (read == sizeof(header))};
         Header expected;
         good = good && (header.magic == expected.magic) && (header.version == expected.version) &&
                (header.api == PL_API_VER) && (header.library == library) &&
-               (header.size == size.QuadPart - sizeof(Header));
+               (header.size == static_cast<std::uint64_t>(size.QuadPart - headerBytes));
         std::vector<std::uint8_t> data;
         if (good)
         {

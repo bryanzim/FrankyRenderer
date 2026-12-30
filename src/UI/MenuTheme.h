@@ -21,9 +21,9 @@
 struct MenuPalette
 {
     UINT32 app, cardHeader, border, textMain, textMuted, textDim, toggleOff, glassTop, glassMid;
-    UINT32 accent, accentHover, activeBg, toggleOn, sliderThumb, glassBottom;
-    bool light;
-    UINT32 sidebar;
+    UINT32 accent{}, accentHover{}, activeBg{}, toggleOn{}, sliderThumb{}, glassBottom{};
+    bool light{};
+    UINT32 sidebar{};
 };
 
 inline constexpr std::array<const wchar_t*, 6U> MenuThemeNames{

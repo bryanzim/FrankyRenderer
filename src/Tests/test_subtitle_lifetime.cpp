@@ -85,7 +85,7 @@ class Presenter final : public ISubRender11Callback
         return left;
     }
 
-    STDMETHODIMP SetDevice11([[maybe_unused]] ID3D11Device* const device) override
+    STDMETHODIMP SetDevice11([[maybe_unused]] ID3D11Device* const device) noexcept override
     {
         return S_OK;
     }
@@ -98,7 +98,7 @@ class Presenter final : public ISubRender11Callback
                           [[maybe_unused]] const RECT output,
                           [[maybe_unused]] const double scale,
                           [[maybe_unused]] const int offset,
-                          [[maybe_unused]] const DWORD flags) override
+                          [[maybe_unused]] const DWORD flags) noexcept override
     {
         return S_FALSE;
     }
@@ -148,7 +148,7 @@ class IndependentCallback final : public ISubRender11Callback
         return left;
     }
 
-    STDMETHODIMP SetDevice11([[maybe_unused]] ID3D11Device* const device) override
+    STDMETHODIMP SetDevice11([[maybe_unused]] ID3D11Device* const device) noexcept override
     {
         return S_OK;
     }
@@ -161,7 +161,7 @@ class IndependentCallback final : public ISubRender11Callback
                           [[maybe_unused]] const RECT output,
                           [[maybe_unused]] const double scale,
                           [[maybe_unused]] const int offset,
-                          [[maybe_unused]] const DWORD flags) override
+                          [[maybe_unused]] const DWORD flags) noexcept override
     {
         return S_FALSE;
     }

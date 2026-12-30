@@ -36,7 +36,7 @@ struct Device
     return (id.size() == 64U) &&
            (std::all_of(id.begin(),
                         id.end(),
-                        [](const wchar_t c) { return (c >= L'0') && (c <= L'9') || (c >= L'a') && (c <= L'f'); }));
+                        [](const wchar_t c) { return ((c >= L'0') && (c <= L'9')) || ((c >= L'a') && (c <= L'f')); }));
 }
 
 [[nodiscard]] inline std::wstring Hash(const std::wstring& identity)

@@ -371,19 +371,19 @@ class FakeSubFrame final : public ISubRenderFrame
         return n;
     }
 
-    STDMETHODIMP GetOutputRect(RECT* rect) override
+    STDMETHODIMP GetOutputRect(RECT* rect) noexcept override
     {
         *rect = output;
         return S_OK;
     }
 
-    STDMETHODIMP GetClipRect(RECT* rect) override
+    STDMETHODIMP GetClipRect(RECT* rect) noexcept override
     {
         *rect = output;
         return S_OK;
     }
 
-    STDMETHODIMP GetBitmapCount(int* count) override
+    STDMETHODIMP GetBitmapCount(int* count) noexcept override
     {
         *count = 1;
         return S_OK;
@@ -394,7 +394,7 @@ class FakeSubFrame final : public ISubRenderFrame
                            POINT* position,
                            SIZE* size,
                            LPCVOID* data,
-                           int* pitch) override
+                           int* pitch) noexcept override
     {
         const int w{static_cast<int>(output.right - output.left) / 2},
             h{static_cast<int>(output.bottom - output.top) / 2};
@@ -447,7 +447,8 @@ class FakeSubProvider final : public ISubRenderProvider
         return n;
     }
 
-    STDMETHODIMP RequestFrame(const REFERENCE_TIME start, const REFERENCE_TIME stop, const LPVOID context) override
+    STDMETHODIMP
+    RequestFrame(const REFERENCE_TIME start, const REFERENCE_TIME stop, const LPVOID context) noexcept override try
     {
         ++requests;
         RECT video{};
@@ -463,38 +464,43 @@ class FakeSubProvider final : public ISubRenderProvider
         frame.Attach(new FakeSubFrame(video));
         return consumer->DeliverFrame(start, stop, context, frame.Get());
     }
+    catch (...)
+    {
+        return E_OUTOFMEMORY;
+    }
 
-    STDMETHODIMP Disconnect() override
+    STDMETHODIMP Disconnect() noexcept override
     {
         return S_OK;
     }
 
-    STDMETHODIMP GetBool([[maybe_unused]] const LPCSTR field, [[maybe_unused]] bool* const value) override
+    STDMETHODIMP GetBool([[maybe_unused]] const LPCSTR field, [[maybe_unused]] bool* const value) noexcept override
     {
         return E_INVALIDARG;
     }
 
-    STDMETHODIMP GetInt([[maybe_unused]] const LPCSTR field, [[maybe_unused]] int* const value) override
+    STDMETHODIMP GetInt([[maybe_unused]] const LPCSTR field, [[maybe_unused]] int* const value) noexcept override
     {
         return E_INVALIDARG;
     }
 
-    STDMETHODIMP GetSize([[maybe_unused]] const LPCSTR field, [[maybe_unused]] SIZE* const value) override
+    STDMETHODIMP GetSize([[maybe_unused]] const LPCSTR field, [[maybe_unused]] SIZE* const value) noexcept override
     {
         return E_INVALIDARG;
     }
 
-    STDMETHODIMP GetRect([[maybe_unused]] const LPCSTR field, [[maybe_unused]] RECT* const value) override
+    STDMETHODIMP GetRect([[maybe_unused]] const LPCSTR field, [[maybe_unused]] RECT* const value) noexcept override
     {
         return E_INVALIDARG;
     }
 
-    STDMETHODIMP GetUlonglong([[maybe_unused]] const LPCSTR field, [[maybe_unused]] ULONGLONG* const value) override
+    STDMETHODIMP GetUlonglong([[maybe_unused]] const LPCSTR field,
+                              [[maybe_unused]] ULONGLONG* const value) noexcept override
     {
         return E_INVALIDARG;
     }
 
-    STDMETHODIMP GetDouble([[maybe_unused]] const LPCSTR field, [[maybe_unused]] double* const value) override
+    STDMETHODIMP GetDouble([[maybe_unused]] const LPCSTR field, [[maybe_unused]] double* const value) noexcept override
     {
         return E_INVALIDARG;
     }
@@ -502,7 +508,7 @@ class FakeSubProvider final : public ISubRenderProvider
     STDMETHODIMP
     GetString([[maybe_unused]] const LPCSTR field,
               [[maybe_unused]] LPWSTR* const value,
-              [[maybe_unused]] int* const chars) override
+              [[maybe_unused]] int* const chars) noexcept override
     {
         return E_INVALIDARG;
     }
@@ -510,37 +516,38 @@ class FakeSubProvider final : public ISubRenderProvider
     STDMETHODIMP
     GetBin([[maybe_unused]] const LPCSTR field,
            [[maybe_unused]] LPVOID* const value,
-           [[maybe_unused]] int* size) override
+           [[maybe_unused]] int* size) noexcept override
     {
         return E_INVALIDARG;
     }
 
-    STDMETHODIMP SetBool([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const bool value) override
+    STDMETHODIMP SetBool([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const bool value) noexcept override
     {
         return E_NOTIMPL;
     }
 
-    STDMETHODIMP SetInt([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const int value) override
+    STDMETHODIMP SetInt([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const int value) noexcept override
     {
         return E_NOTIMPL;
     }
 
-    STDMETHODIMP SetSize([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const SIZE value) override
+    STDMETHODIMP SetSize([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const SIZE value) noexcept override
     {
         return E_NOTIMPL;
     }
 
-    STDMETHODIMP SetRect([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const RECT value) override
+    STDMETHODIMP SetRect([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const RECT value) noexcept override
     {
         return E_NOTIMPL;
     }
 
-    STDMETHODIMP SetUlonglong([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const ULONGLONG value) override
+    STDMETHODIMP SetUlonglong([[maybe_unused]] const LPCSTR field,
+                              [[maybe_unused]] const ULONGLONG value) noexcept override
     {
         return E_NOTIMPL;
     }
 
-    STDMETHODIMP SetDouble([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const double value) override
+    STDMETHODIMP SetDouble([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const double value) noexcept override
     {
         return E_NOTIMPL;
     }
@@ -548,7 +555,7 @@ class FakeSubProvider final : public ISubRenderProvider
     STDMETHODIMP
     SetString([[maybe_unused]] const LPCSTR field,
               [[maybe_unused]] const LPWSTR value,
-              [[maybe_unused]] const int chars) override
+              [[maybe_unused]] const int chars) noexcept override
     {
         return E_NOTIMPL;
     }
@@ -556,7 +563,7 @@ class FakeSubProvider final : public ISubRenderProvider
     STDMETHODIMP
     SetBin([[maybe_unused]] const LPCSTR field,
            [[maybe_unused]] const LPVOID value,
-           [[maybe_unused]] const int size) override
+           [[maybe_unused]] const int size) noexcept override
     {
         return E_NOTIMPL;
     }
@@ -608,7 +615,7 @@ class SubtitleProbe final : public ISubRender11Callback
         return n;
     }
 
-    STDMETHODIMP SetDevice11(ID3D11Device* const next) override
+    STDMETHODIMP SetDevice11(ID3D11Device* const next) noexcept override
     {
         vertices.Reset();
         bitmap.Reset();
@@ -668,7 +675,7 @@ class SubtitleProbe final : public ISubRender11Callback
              [[maybe_unused]] const RECT output,
              [[maybe_unused]] const double scale,
              [[maybe_unused]] const int offset,
-             [[maybe_unused]] const DWORD flags) override
+             [[maybe_unused]] const DWORD flags) noexcept override
     {
         if (!device)
         {

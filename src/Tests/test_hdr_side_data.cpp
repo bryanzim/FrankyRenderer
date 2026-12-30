@@ -68,7 +68,8 @@ class SideSample final : public IMediaSample, public IMediaSideData
         return count;
     }
 
-    STDMETHODIMP SetSideData(GUID type, const BYTE* data, const size_t size) override
+    STDMETHODIMP SetSideData(GUID type, const BYTE* data, const size_t size) noexcept override
+    try
     {
         if (!data && size)
         {
@@ -77,8 +78,12 @@ class SideSample final : public IMediaSample, public IMediaSideData
         side[type].assign(data, data + size);
         return S_OK;
     }
+    catch (...)
+    {
+        return E_OUTOFMEMORY;
+    }
 
-    STDMETHODIMP GetSideData(GUID type, const BYTE** data, size_t* size) override
+    STDMETHODIMP GetSideData(GUID type, const BYTE** data, size_t* size) noexcept override
     {
         const auto found{side.find(type)};
         if (found == side.end())

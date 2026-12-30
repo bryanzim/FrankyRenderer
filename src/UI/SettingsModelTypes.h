@@ -28,7 +28,7 @@ struct ChoiceItem
 {
     int value;
     std::wstring label;
-    std::wstring description;
+    std::wstring description{};
     bool listed{true}; // false: shown when set, but not offered in the list
 };
 
@@ -96,7 +96,7 @@ struct D2DCard
     std::wstring title;
     std::wstring subtitle;
     std::vector<D2DControl> controls;
-    std::wstring tab; // explicit tab, e.g. a profile name; otherwise TabGroup decides
+    std::wstring tab{}; // explicit tab, e.g. a profile name; otherwise TabGroup decides
 };
 
 struct D2DPage

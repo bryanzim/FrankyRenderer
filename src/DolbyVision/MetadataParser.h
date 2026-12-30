@@ -173,9 +173,9 @@ class DoviMetadataParser
         auto mapping{av_dovi_get_mapping(metadata.get())};
         if (header->use_prev_vdr_rpu_flag)
         {
-            check((header->prev_vdr_rpu_id < valid.size()) && valid[header->prev_vdr_rpu_id],
-                  "previous RPU mapping available");
-            *mapping = mappings[header->prev_vdr_rpu_id];
+            const std::size_t previous{static_cast<std::size_t>(header->prev_vdr_rpu_id)};
+            check((header->prev_vdr_rpu_id < valid.size()) && valid[previous], "previous RPU mapping available");
+            *mapping = mappings[previous];
         }
         else
         {

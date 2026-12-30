@@ -57,12 +57,12 @@ inline constexpr UINT ApplyMessage{WM_APP + 219U};
 
 struct Session
 {
-    IPlaceboSettings* config;
-    PlaceboSettings opening;
+    IPlaceboSettings* config{nullptr};
+    PlaceboSettings opening{};
     bool commit{false};
-    std::map<std::wstring, PlaceboSettings> displayOpenings;
-    std::map<std::wstring, DisplayProfiles::Metadata> metadataOpenings;
-    SettingsStore::Node profileOpenings;
+    std::map<std::wstring, PlaceboSettings> displayOpenings{};
+    std::map<std::wstring, DisplayProfiles::Metadata> metadataOpenings{};
+    SettingsStore::Node profileOpenings{};
 };
 
 inline thread_local std::map<HWND, Session*> sessions;

@@ -249,7 +249,7 @@ class RtxScaling
         // scales the picture to the output size, so a shader that enlarges
         // it (AiUpscale) is not shrunk back to the source size (issue #78).
         // The driver then only turns it into HDR, at that size.
-        const bool scaled{p.scaled = scaleFirst && hooks && trueHdr && !upscale && (outW >= 1U) && (outH >= 1U)};
+        const bool scaled{p.scaled = scaleFirst && hooks && trueHdr && !upscale && (outW >= 1) && (outH >= 1)};
         p.outW = upscale || scaled ? outW : w;
         p.outH = upscale || scaled ? outH : h;
         // A progressive NV12 or P010 decoder picture goes to the driver as it is; the

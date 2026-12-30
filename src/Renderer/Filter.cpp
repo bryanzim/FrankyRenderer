@@ -41,6 +41,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
+#include <exception>
 #include <numbers>
 #include <vector>
 
@@ -4887,7 +4888,8 @@ STDMETHODIMP Renderer::GetPages(CAUUID* const pages)
     return S_OK;
 }
 
-STDMETHODIMP Renderer::SetCallback11(ISubRender11Callback* const next)
+STDMETHODIMP Renderer::SetCallback11(ISubRender11Callback* const next) noexcept
+try
 {
     Trace("Subtitle callback %s", next ? "attached" : "detached");
 
@@ -5001,6 +5003,10 @@ STDMETHODIMP Renderer::SetCallback11(ISubRender11Callback* const next)
     InstallSubtitleOverlay();
     return S_OK;
 }
+catch (...)
+{
+    return E_FAIL;
+}
 
 void Renderer::AttachSubtitleDevice()
 {
@@ -5102,73 +5108,89 @@ void Renderer::InstallSubtitleOverlay()
         true);
 }
 
-STDMETHODIMP Renderer::GetBool(const LPCSTR field, bool* const value)
+STDMETHODIMP Renderer::GetBool(const LPCSTR field, bool* const value) noexcept
 {
     return !field || !value ? E_POINTER : E_INVALIDARG;
 }
 
-STDMETHODIMP Renderer::GetInt(const LPCSTR field, int* const value)
+STDMETHODIMP Renderer::GetInt(const LPCSTR field, int* const value) noexcept
 {
     return XySubBridge::Get(field, value);
 }
 
-STDMETHODIMP Renderer::GetSize(const LPCSTR field, SIZE* const value)
+STDMETHODIMP Renderer::GetSize(const LPCSTR field, SIZE* const value) noexcept
+try
+{
+    return xySub->Get(field, value);
+}
+catch (...)
+{
+    return E_FAIL;
+}
+
+STDMETHODIMP Renderer::GetRect(const LPCSTR field, RECT* const value) noexcept
+try
+{
+    return xySub->Get(field, value);
+}
+catch (...)
+{
+    return E_FAIL;
+}
+
+STDMETHODIMP Renderer::GetUlonglong(const LPCSTR field, ULONGLONG* const value) noexcept
+try
+{
+    return xySub->Get(field, value);
+}
+catch (...)
+{
+    return E_FAIL;
+}
+
+STDMETHODIMP Renderer::GetDouble(const LPCSTR field, double* const value) noexcept
 {
     return xySub->Get(field, value);
 }
 
-STDMETHODIMP Renderer::GetRect(const LPCSTR field, RECT* const value)
-{
-    return xySub->Get(field, value);
-}
-
-STDMETHODIMP Renderer::GetUlonglong(const LPCSTR field, ULONGLONG* const value)
-{
-    return xySub->Get(field, value);
-}
-
-STDMETHODIMP Renderer::GetDouble(const LPCSTR field, double* const value)
-{
-    return xySub->Get(field, value);
-}
-
-STDMETHODIMP Renderer::GetString(const LPCSTR field, LPWSTR* const value, int* const chars)
+STDMETHODIMP Renderer::GetString(const LPCSTR field, LPWSTR* const value, int* const chars) noexcept
 {
     return XySubBridge::Get(field, value, chars);
 }
 
-STDMETHODIMP Renderer::GetBin(const LPCSTR field, LPVOID* const value, [[maybe_unused]] int* const size)
+STDMETHODIMP Renderer::GetBin(const LPCSTR field, LPVOID* const value, [[maybe_unused]] int* const size) noexcept
 {
     return !field || !value ? E_POINTER : E_INVALIDARG;
 }
 
 // Consumer fields are read-only for the subtitle renderer.
-STDMETHODIMP Renderer::SetBool([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const bool value)
+STDMETHODIMP Renderer::SetBool([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const bool value) noexcept
 {
     return E_NOTIMPL;
 }
 
-STDMETHODIMP Renderer::SetInt([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const int value)
+STDMETHODIMP Renderer::SetInt([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const int value) noexcept
 {
     return E_NOTIMPL;
 }
 
-STDMETHODIMP Renderer::SetSize([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const SIZE value)
+STDMETHODIMP Renderer::SetSize([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const SIZE value) noexcept
 {
     return E_NOTIMPL;
 }
 
-STDMETHODIMP Renderer::SetRect([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const RECT value)
+STDMETHODIMP Renderer::SetRect([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const RECT value) noexcept
 {
     return E_NOTIMPL;
 }
 
-STDMETHODIMP Renderer::SetUlonglong([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const ULONGLONG value)
+STDMETHODIMP Renderer::SetUlonglong([[maybe_unused]] const LPCSTR field,
+                                    [[maybe_unused]] const ULONGLONG value) noexcept
 {
     return E_NOTIMPL;
 }
 
-STDMETHODIMP Renderer::SetDouble([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const double value)
+STDMETHODIMP Renderer::SetDouble([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const double value) noexcept
 {
     return E_NOTIMPL;
 }
@@ -5176,19 +5198,19 @@ STDMETHODIMP Renderer::SetDouble([[maybe_unused]] const LPCSTR field, [[maybe_un
 STDMETHODIMP
 Renderer::SetString([[maybe_unused]] const LPCSTR field,
                     [[maybe_unused]] const LPWSTR value,
-                    [[maybe_unused]] const int chars)
+                    [[maybe_unused]] const int chars) noexcept
 {
     return E_NOTIMPL;
 }
 
 STDMETHODIMP Renderer::SetBin([[maybe_unused]] const LPCSTR field,
                               [[maybe_unused]] const LPVOID value,
-                              [[maybe_unused]] const int size)
+                              [[maybe_unused]] const int size) noexcept
 {
     return E_NOTIMPL;
 }
 
-STDMETHODIMP Renderer::GetMerit(ULONG* merit)
+STDMETHODIMP Renderer::GetMerit(ULONG* merit) noexcept
 {
     if (!merit)
     {
@@ -5198,7 +5220,8 @@ STDMETHODIMP Renderer::GetMerit(ULONG* merit)
     return S_OK;
 }
 
-STDMETHODIMP Renderer::Connect(ISubRenderProvider* const provider)
+STDMETHODIMP Renderer::Connect(ISubRenderProvider* const provider) noexcept
+try
 {
     if (!provider)
     {
@@ -5219,28 +5242,47 @@ STDMETHODIMP Renderer::Connect(ISubRenderProvider* const provider)
     }
     return S_OK;
 }
+catch (...)
+{
+    return E_FAIL;
+}
 
-STDMETHODIMP Renderer::Disconnect()
+STDMETHODIMP Renderer::Disconnect() noexcept
+try
 {
     Trace("Subtitle renderer disconnect request");
     auto provider{xySub->Disconnect()};
     provider.Reset();
     return S_OK;
 }
+catch (...)
+{
+    return E_FAIL;
+}
 
 STDMETHODIMP Renderer::DeliverFrame(const REFERENCE_TIME start,
                                     [[maybe_unused]] const REFERENCE_TIME stop,
                                     const LPVOID context,
-                                    ISubRenderFrame* const frame)
+                                    ISubRenderFrame* const frame) noexcept
+try
 {
     xySub->Deliver(start, context, frame);
     return S_OK;
 }
+catch (...)
+{
+    return E_FAIL;
+}
 
-STDMETHODIMP Renderer::Clear([[maybe_unused]] const REFERENCE_TIME clearNewerThan)
+STDMETHODIMP Renderer::Clear([[maybe_unused]] const REFERENCE_TIME clearNewerThan) noexcept
+try
 {
     xySub->Clear();
     return S_OK;
+}
+catch (...)
+{
+    return E_FAIL;
 }
 
 STDMETHODIMP Renderer::GetSettings(PlaceboSettings* out)

@@ -83,7 +83,18 @@ class FileSource final : public CBaseFilter, public IFileSourceFilter
     {
     }
 
-    DECLARE_IUNKNOWN
+    STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override
+    {
+        return GetOwner()->QueryInterface(riid, ppv);
+    }
+    STDMETHODIMP_(ULONG) AddRef() override
+    {
+        return GetOwner()->AddRef();
+    }
+    STDMETHODIMP_(ULONG) Release() override
+    {
+        return GetOwner()->Release();
+    }
     STDMETHODIMP NonDelegatingQueryInterface(REFIID id, void** out) override
     {
         if (id == IID_IFileSourceFilter)
@@ -209,7 +220,18 @@ class PinnedFileSource final : public CBaseFilter, public IFileSourceFilter
     {
     }
 
-    DECLARE_IUNKNOWN
+    STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override
+    {
+        return GetOwner()->QueryInterface(riid, ppv);
+    }
+    STDMETHODIMP_(ULONG) AddRef() override
+    {
+        return GetOwner()->AddRef();
+    }
+    STDMETHODIMP_(ULONG) Release() override
+    {
+        return GetOwner()->Release();
+    }
     STDMETHODIMP NonDelegatingQueryInterface(REFIID id, void** out) override
     {
         if (id == IID_IFileSourceFilter)

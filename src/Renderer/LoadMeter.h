@@ -186,7 +186,8 @@ class Meter
             {
                 DWORD size{0U}, count{0U};
                 if (::PdhGetFormattedCounterArrayW(
-                        counter, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &size, &count, nullptr) == PDH_MORE_DATA)
+                        counter, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &size, &count, nullptr) ==
+                    static_cast<PDH_STATUS>(PDH_MORE_DATA))
                 {
                     buffer.resize(size);
                     auto* const items{reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_W*>(buffer.data())};

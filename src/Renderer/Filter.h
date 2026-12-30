@@ -73,7 +73,18 @@ class DecoderPin final : public CRendererInputPin,
     // A picture brought its type: stop handing the top-down request out.
     void TypeArrived();
     STDMETHODIMP NotifyAllocator(IMemAllocator* allocator, const BOOL readOnly) override;
-    DECLARE_IUNKNOWN
+    STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override
+    {
+        return GetOwner()->QueryInterface(riid, ppv);
+    }
+    STDMETHODIMP_(ULONG) AddRef() override
+    {
+        return GetOwner()->AddRef();
+    }
+    STDMETHODIMP_(ULONG) Release() override
+    {
+        return GetOwner()->Release();
+    }
     STDMETHODIMP NonDelegatingQueryInterface(REFIID id, void** out) override;
     STDMETHODIMP GetAllocator(IMemAllocator** out) override;
     STDMETHODIMP GetAllocatorRequirements(ALLOCATOR_PROPERTIES* properties) override;
@@ -198,7 +209,7 @@ class Renderer final : public CBaseVideoRenderer,
     friend class VideoControl;
     friend struct ControlTarget;
     PlaceboBackend backend;
-    DXVA2_ProcAmpValues procAmp{{0, 0}, {0, 1}, {0, 0}, {0, 1}};
+    DXVA2_ProcAmpValues procAmp{{{{0, 0}}}, {{{0, 1}}}, {{{0, 0}}}, {{{0, 1}}}};
     DvProcessor dv;
     MediaFormat format;
     PlaceboSettings settings;
@@ -455,7 +466,18 @@ class Renderer final : public CBaseVideoRenderer,
         return AM_FILTER_MISC_FLAGS_IS_RENDERER;
     }
 
-    DECLARE_IUNKNOWN
+    STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override
+    {
+        return GetOwner()->QueryInterface(riid, ppv);
+    }
+    STDMETHODIMP_(ULONG) AddRef() override
+    {
+        return GetOwner()->AddRef();
+    }
+    STDMETHODIMP_(ULONG) Release() override
+    {
+        return GetOwner()->Release();
+    }
     STDMETHODIMP NonDelegatingQueryInterface(REFIID id, void** out) override;
     [[nodiscard]] CBasePin* GetPin(const int index) override;
     [[nodiscard]] HRESULT CheckMediaType(const CMediaType* const mt) override;
@@ -593,37 +615,38 @@ class Renderer final : public CBaseVideoRenderer,
                      [[maybe_unused]] const DWORD bytes,
                      [[maybe_unused]] DWORD* const returned) override;
     STDMETHODIMP QuerySupported(REFGUID set, const DWORD id, DWORD* const support) override;
-    STDMETHODIMP SetCallback11(ISubRender11Callback* const next) override;
+    STDMETHODIMP SetCallback11(ISubRender11Callback* const next) noexcept override;
     // ISubRenderConsumer2 (SubRenderIntf.h)
-    STDMETHODIMP GetBool(const LPCSTR field, bool* const value) override;
-    STDMETHODIMP GetInt(const LPCSTR field, int* const value) override;
-    STDMETHODIMP GetSize(const LPCSTR field, SIZE* const value) override;
-    STDMETHODIMP GetRect(const LPCSTR field, RECT* const value) override;
-    STDMETHODIMP GetUlonglong(const LPCSTR field, ULONGLONG* const value) override;
-    STDMETHODIMP GetDouble(const LPCSTR field, double* const value) override;
-    STDMETHODIMP GetString(const LPCSTR field, LPWSTR* const value, int* const chars) override;
-    STDMETHODIMP GetBin(const LPCSTR field, LPVOID* const value, [[maybe_unused]] int* const size) override;
-    STDMETHODIMP SetBool([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const bool value) override;
-    STDMETHODIMP SetInt([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const int value) override;
-    STDMETHODIMP SetSize([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const SIZE value) override;
-    STDMETHODIMP SetRect([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const RECT value) override;
-    STDMETHODIMP SetUlonglong([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const ULONGLONG value) override;
-    STDMETHODIMP SetDouble([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const double value) override;
+    STDMETHODIMP GetBool(const LPCSTR field, bool* const value) noexcept override;
+    STDMETHODIMP GetInt(const LPCSTR field, int* const value) noexcept override;
+    STDMETHODIMP GetSize(const LPCSTR field, SIZE* const value) noexcept override;
+    STDMETHODIMP GetRect(const LPCSTR field, RECT* const value) noexcept override;
+    STDMETHODIMP GetUlonglong(const LPCSTR field, ULONGLONG* const value) noexcept override;
+    STDMETHODIMP GetDouble(const LPCSTR field, double* const value) noexcept override;
+    STDMETHODIMP GetString(const LPCSTR field, LPWSTR* const value, int* const chars) noexcept override;
+    STDMETHODIMP GetBin(const LPCSTR field, LPVOID* const value, [[maybe_unused]] int* const size) noexcept override;
+    STDMETHODIMP SetBool([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const bool value) noexcept override;
+    STDMETHODIMP SetInt([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const int value) noexcept override;
+    STDMETHODIMP SetSize([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const SIZE value) noexcept override;
+    STDMETHODIMP SetRect([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const RECT value) noexcept override;
+    STDMETHODIMP SetUlonglong([[maybe_unused]] const LPCSTR field,
+                              [[maybe_unused]] const ULONGLONG value) noexcept override;
+    STDMETHODIMP SetDouble([[maybe_unused]] const LPCSTR field, [[maybe_unused]] const double value) noexcept override;
     STDMETHODIMP SetString([[maybe_unused]] const LPCSTR field,
                            [[maybe_unused]] const LPWSTR value,
-                           [[maybe_unused]] const int chars) override;
+                           [[maybe_unused]] const int chars) noexcept override;
     STDMETHODIMP SetBin([[maybe_unused]] const LPCSTR field,
                         [[maybe_unused]] const LPVOID value,
-                        [[maybe_unused]] const int size) override;
-    STDMETHODIMP GetMerit(ULONG* merit) override;
-    STDMETHODIMP Connect(ISubRenderProvider* const provider) override;
-    STDMETHODIMP Disconnect() override;
+                        [[maybe_unused]] const int size) noexcept override;
+    STDMETHODIMP GetMerit(ULONG* merit) noexcept override;
+    STDMETHODIMP Connect(ISubRenderProvider* const provider) noexcept override;
+    STDMETHODIMP Disconnect() noexcept override;
     STDMETHODIMP
     DeliverFrame(const REFERENCE_TIME start,
                  const REFERENCE_TIME stop,
                  const LPVOID context,
-                 ISubRenderFrame* const frame) override;
-    STDMETHODIMP Clear(const REFERENCE_TIME clearNewerThan) override;
+                 ISubRenderFrame* const frame) noexcept override;
+    STDMETHODIMP Clear(const REFERENCE_TIME clearNewerThan) noexcept override;
     STDMETHODIMP GetSettings(PlaceboSettings* out) override;
     STDMETHODIMP SetSettings(PlaceboSettings* const next) override;
     STDMETHODIMP GetStatus(PlaceboStatus* const out) override;

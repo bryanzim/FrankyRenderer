@@ -103,7 +103,8 @@ void CMediaSampleSideData::ReleaseSideData()
 }
 
 // IMediaSideData
-STDMETHODIMP CMediaSampleSideData::SetSideData(GUID guidType, const BYTE* pData, size_t size)
+STDMETHODIMP CMediaSampleSideData::SetSideData(GUID guidType, const BYTE* pData, size_t size) noexcept
+try
 {
     if (!pData || !size)
     {
@@ -147,8 +148,13 @@ STDMETHODIMP CMediaSampleSideData::SetSideData(GUID guidType, const BYTE* pData,
 
     return S_OK;
 }
+catch (...)
+{
+    return E_OUTOFMEMORY;
+}
 
-STDMETHODIMP CMediaSampleSideData::GetSideData(GUID guidType, const BYTE** pData, size_t* pSize)
+STDMETHODIMP CMediaSampleSideData::GetSideData(GUID guidType, const BYTE** pData, size_t* pSize) noexcept
+try
 {
     if (!pData || !pSize)
     {
@@ -166,5 +172,9 @@ STDMETHODIMP CMediaSampleSideData::GetSideData(GUID guidType, const BYTE** pData
         return S_OK;
     }
 
+    return E_FAIL;
+}
+catch (...)
+{
     return E_FAIL;
 }

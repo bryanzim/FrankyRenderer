@@ -146,7 +146,7 @@ struct Layer
     }
 };
 
-static void UploadDvPlanes(AVFrame* const f,
+inline void UploadDvPlanes(AVFrame* const f,
                            ID3D11ComputeShader* const splitShader,
                            Microsoft::WRL::ComPtr<ID3D11Texture2D>* const nativeOut)
 {

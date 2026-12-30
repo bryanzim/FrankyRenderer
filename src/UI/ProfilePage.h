@@ -762,7 +762,7 @@ inline void DisplaysCard(D2DPage& page,
     }
     else if (g_template)
     {
-        devices.push_back({.connected = true});
+        devices.push_back({.id = {}, .name = {}, .identity = {}, .monitor = nullptr, .connected = true});
     }
 
     D2DPage page{L"Profiles", L"\xE8B7", L"Profiles", L"Different settings for videos from chosen folders.", {}};

@@ -49,12 +49,12 @@ class CMediaSampleSideData : public CMediaSample, public IMediaSideData
                          const LONG length);
     virtual ~CMediaSampleSideData();
 
-    STDMETHODIMP QueryInterface(REFIID riid, __deref_out void** ppv);
-    STDMETHODIMP_(ULONG) Release();
+    STDMETHODIMP QueryInterface(REFIID riid, __deref_out void** ppv) override;
+    STDMETHODIMP_(ULONG) Release() override;
 
     // IMediaSideData
-    STDMETHODIMP SetSideData(GUID guidType, const BYTE* pData, size_t size);
-    STDMETHODIMP GetSideData(GUID guidType, const BYTE** pData, size_t* pSize);
+    STDMETHODIMP SetSideData(GUID guidType, const BYTE* pData, size_t size) noexcept override;
+    STDMETHODIMP GetSideData(GUID guidType, const BYTE** pData, size_t* pSize) noexcept override;
 
   private:
     void ReleaseSideData();
