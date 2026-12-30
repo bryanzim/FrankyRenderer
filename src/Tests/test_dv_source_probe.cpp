@@ -2,13 +2,16 @@
 #include "DolbyVision/Processor.h"
 #include "DolbyVision/Sample.h"
 #include "Renderer/MediaFormat.h"
+#include "Renderer/MotionTiming.h"
 #include "Renderer/PixelLayout.h"
 
 #ifdef _WIN32
 #include <Windows.h>
+#include <d3d11.h>
 #endif
 
 #include "DirectShow/external/BaseClasses/streams.h"
+#include "DirectShow/Include/ID3DVideoMemoryConfiguration.h"
 #include "DirectShow/Include/IMediaSideData.h"
 
 extern "C"
@@ -1631,6 +1634,37 @@ static void ProbeConnected(const std::filesystem::path& played, const std::files
     std::printf("PASS connected source path: %ls\n", played.filename().c_str());
 }
 
+// Before a pin is connected, two file sources in the graph are ambiguous:
+// the probe must not pick either file.
+static void ProbeTwoFiles(const std::filesystem::path& first, const std::filesystem::path& second)
+{
+    ComPtr<IFilterGraph> graph;
+    Check(::CoCreateInstance(CLSID_FilterGraph, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&graph)), "two-file graph");
+    ComPtr<IBaseFilter> a, b;
+    Check((new FileSource(first.c_str()))->QueryInterface(IID_PPV_ARGS(&a)), "first source");
+    Check((new FileSource(second.c_str()))->QueryInterface(IID_PPV_ARGS(&b)), "second source");
+    Check(graph->AddFilter(a.Get(), L"SourceA"), "add first source");
+    Check(graph->AddFilter(b.Get(), L"SourceB"), "add second source");
+    if (!SourcePath(graph.Get(), nullptr).empty())
+    {
+        throw std::runtime_error("two file sources still named a path");
+    }
+    MediaFormat format;
+    format.frame.width = 64;
+    format.frame.height = 64;
+    format.frame.format = PixelFormat::P010;
+    DvProcessor processor;
+    Check(processor.CheckFormat(graph.Get(), nullptr, format), "two-file format check");
+    std::vector<BYTE> dovi, plus;
+    if (processor.SourceInfo().present ||
+        (processor.FileMetadata(graph.Get(), nullptr, 0, &dovi, &plus) != S_FALSE))
+    {
+        throw std::runtime_error("two file sources selected a file");
+    }
+    processor.Disconnect();
+    std::printf("PASS two file sources stay undecided: %ls, %ls\n", first.filename().c_str(), second.filename().c_str());
+}
+
 static void WriteMel(const std::filesystem::path& path)
 {
     static constexpr auto MelBody{std::to_array<std::uint8_t>({
@@ -1865,6 +1899,541 @@ static void ProbeInterlacedMel(const std::filesystem::path& path)
     std::printf("PASS interlaced MEL Prepare: %ls\n", path.filename().c_str());
 }
 
+// While Profile 7 is layered, FileMetadata stays empty: the enhancement
+// reader supplies the RPU with the MEL picture.
+static void ProbeLayeredMetadata(const std::filesystem::path& path)
+{
+    const auto graph{Graph(path)};
+    MediaFormat format;
+    format.frame.width = 64;
+    format.frame.height = 64;
+    format.frame.format = PixelFormat::P010;
+    DvProcessor processor;
+    Check(processor.CheckFormat(graph.Get(), nullptr, format), "layered format check");
+    std::vector<BYTE> dovi, plus;
+    if (!processor.Active() || (processor.SourceInfo().profile != 7) ||
+        (processor.FileMetadata(graph.Get(), nullptr, 0, &dovi, &plus) != S_FALSE) || !dovi.empty())
+    {
+        throw std::runtime_error("layered Profile 7 still returned a file RPU");
+    }
+    processor.Disconnect();
+    std::printf("PASS layered FileMetadata stays empty: %ls\n", path.filename().c_str());
+}
+
+// Prepare maps the sample time through the segment start and the playback rate
+// back to the picture in the file.
+static void ProbePrepareTime(const std::filesystem::path& path)
+{
+    const auto graph{Graph(path)};
+    MediaFormat format;
+    format.frame.width = 64;
+    format.frame.height = 64;
+    format.frame.format = PixelFormat::P010;
+    format.frame.stride = MinimumStride(PixelFormat::P010, format.frame.width);
+    DvProcessor processor;
+    Check(processor.CheckFormat(graph.Get(), nullptr, format), "timed MEL format check");
+    HRESULT allocatorHr{S_OK};
+    auto* const rawAllocator{new CMemAllocator(NAME("DV timed samples"), nullptr, &allocatorHr)};
+    Check(allocatorHr, "timed sample allocator");
+    ComPtr<IMemAllocator> allocator;
+    Check(rawAllocator->QueryInterface(IID_PPV_ARGS(&allocator)), "timed allocator interface");
+    ALLOCATOR_PROPERTIES request{};
+    request.cBuffers = 1;
+    request.cbBuffer = static_cast<LONG>(ImageBytes(PixelFormat::P010, format.frame.stride, format.frame.height));
+    request.cbAlign = 1;
+    ALLOCATOR_PROPERTIES actual{};
+    Check(allocator->SetProperties(&request, &actual), "timed sample properties");
+    Check(allocator->Commit(), "timed sample commit");
+    ComPtr<IMediaSample> sample;
+    Check(allocator->GetBuffer(sample.GetAddressOf(), nullptr, nullptr, 0), "timed sample buffer");
+    Check(sample->SetActualDataLength(request.cbBuffer), "timed sample length");
+    REFERENCE_TIME start{0};
+    REFERENCE_TIME stop{400000};
+    Check(sample->SetTime(&start, &stop), "segment sample time");
+    ComPtr<IMediaSample> segmented;
+    Check(processor.Prepare(graph.Get(), nullptr, sample.Get(), format, 400000, 1.0, nullptr, segmented),
+          "segment MEL Prepare");
+    ComPtr<IDvLayerSample> layer;
+    DvFrameInfo info{};
+    if (!segmented || FAILED(segmented.As(&layer)) || !layer ||
+        FAILED(layer->GetInfo(DvTransportVersion, static_cast<UINT>(sizeof(DvFrameInfo)), &info)) ||
+        (info.pts != FileTime(0, 400000, 1.0)))
+    {
+        throw std::runtime_error("Prepare did not map the segment start");
+    }
+    layer.Reset();
+    segmented.Reset();
+    start = 266667;
+    stop = 533334;
+    Check(sample->SetTime(&start, &stop), "rate sample time");
+    ComPtr<IMediaSample> sped;
+    Check(processor.Prepare(graph.Get(), nullptr, sample.Get(), format, 0, 1.5, nullptr, sped), "1.5x MEL Prepare");
+    if (!sped || FAILED(sped.As(&layer)) || !layer ||
+        FAILED(layer->GetInfo(DvTransportVersion, static_cast<UINT>(sizeof(DvFrameInfo)), &info)) ||
+        (info.pts != FileTime(266667, 0, 1.5)))
+    {
+        throw std::runtime_error("Prepare did not map the 1.5x sample time");
+    }
+    layer.Reset();
+    sped.Reset();
+    sample.Reset();
+    processor.Disconnect();
+    Check(allocator->Decommit(), "timed sample decommit");
+    std::printf("PASS Prepare maps segment and playback rate: %ls\n", path.filename().c_str());
+}
+
+// A decoder GPU makes Prepare require a native sample. With no decoder device,
+// the software P010 sample still attaches the MEL picture.
+static void ProbeSetDevice(const std::filesystem::path& path)
+{
+    const auto graph{Graph(path)};
+    MediaFormat format;
+    format.frame.width = 64;
+    format.frame.height = 64;
+    format.frame.format = PixelFormat::P010;
+    format.frame.stride = MinimumStride(PixelFormat::P010, format.frame.width);
+    ComPtr<ID3D11Device> device;
+    D3D_FEATURE_LEVEL level{};
+    Check(::D3D11CreateDevice(nullptr,
+                              D3D_DRIVER_TYPE_HARDWARE,
+                              nullptr,
+                              0,
+                              nullptr,
+                              0,
+                              D3D11_SDK_VERSION,
+                              &device,
+                              &level,
+                              nullptr),
+          "decoder device");
+    HRESULT allocatorHr{S_OK};
+    auto* const rawAllocator{new CMemAllocator(NAME("DV device samples"), nullptr, &allocatorHr)};
+    Check(allocatorHr, "device sample allocator");
+    ComPtr<IMemAllocator> allocator;
+    Check(rawAllocator->QueryInterface(IID_PPV_ARGS(&allocator)), "device allocator interface");
+    ALLOCATOR_PROPERTIES request{};
+    request.cBuffers = 1;
+    request.cbBuffer = static_cast<LONG>(ImageBytes(PixelFormat::P010, format.frame.stride, format.frame.height));
+    request.cbAlign = 1;
+    ALLOCATOR_PROPERTIES actual{};
+    Check(allocator->SetProperties(&request, &actual), "device sample properties");
+    Check(allocator->Commit(), "device sample commit");
+    ComPtr<IMediaSample> sample;
+    Check(allocator->GetBuffer(sample.GetAddressOf(), nullptr, nullptr, 0), "device sample buffer");
+    REFERENCE_TIME start{0};
+    REFERENCE_TIME stop{400000};
+    Check(sample->SetTime(&start, &stop), "device sample time");
+    Check(sample->SetActualDataLength(request.cbBuffer), "device sample length");
+    DvProcessor native;
+    Check(native.SetDevice(device.Get(), nullptr), "SetDevice GPU");
+    Check(native.CheckFormat(graph.Get(), nullptr, format), "MEL format after GPU SetDevice");
+    ComPtr<IMediaSample> rejected;
+    if (SUCCEEDED(native.Prepare(graph.Get(), nullptr, sample.Get(), format, 0, 1.0, nullptr, rejected)) || rejected)
+    {
+        throw std::runtime_error("GPU SetDevice accepted a CPU sample");
+    }
+    native.Disconnect();
+    DvProcessor software;
+    Check(software.SetDevice(nullptr, nullptr), "SetDevice software");
+    Check(software.CheckFormat(graph.Get(), nullptr, format), "MEL format after software SetDevice");
+    ComPtr<IMediaSample> attached;
+    Check(software.Prepare(graph.Get(), nullptr, sample.Get(), format, 0, 1.0, nullptr, attached),
+          "MEL Prepare after software SetDevice");
+    if (!attached)
+    {
+        throw std::runtime_error("software SetDevice attached no MEL sample");
+    }
+    attached.Reset();
+    sample.Reset();
+    software.Disconnect();
+    Check(allocator->Decommit(), "device sample decommit");
+    std::printf("PASS SetDevice GPU rejects a CPU sample: %ls\n", path.filename().c_str());
+    std::printf("PASS SetDevice software still prepares MEL: %ls\n", path.filename().c_str());
+}
+
+class TextureSample final : public IMediaSample, public IMediaSampleD3D11
+{
+    std::atomic<ULONG> refs{1U};
+    ComPtr<IMediaSample> sample;
+    ComPtr<ID3D11Texture2D> texture;
+    UINT slice{0U};
+
+  public:
+    TextureSample(IMediaSample* const source, ID3D11Texture2D* const tex, const UINT index = 0U)
+        : sample{source}, texture{tex}, slice{index}
+    {
+    }
+
+    STDMETHODIMP QueryInterface(REFIID id, void** out) override
+    {
+        if (!out)
+        {
+            return E_POINTER;
+        }
+        *out = nullptr;
+        if ((id == IID_IUnknown) || (id == IID_IMediaSample))
+        {
+            *out = static_cast<IMediaSample*>(this);
+        }
+        else if (id == __uuidof(IMediaSampleD3D11))
+        {
+            *out = static_cast<IMediaSampleD3D11*>(this);
+        }
+        else
+        {
+            return sample->QueryInterface(id, out);
+        }
+        AddRef();
+        return S_OK;
+    }
+
+    STDMETHODIMP_(ULONG) AddRef() override
+    {
+        return ++refs;
+    }
+
+    STDMETHODIMP_(ULONG) Release() override
+    {
+        const ULONG n{--refs};
+        if (!n)
+        {
+            delete this;
+        }
+        return n;
+    }
+
+    STDMETHODIMP GetPointer(BYTE** out) override
+    {
+        return sample->GetPointer(out);
+    }
+    STDMETHODIMP_(LONG) GetSize() override
+    {
+        return sample->GetSize();
+    }
+    STDMETHODIMP GetTime(REFERENCE_TIME* start, REFERENCE_TIME* stop) override
+    {
+        return sample->GetTime(start, stop);
+    }
+    STDMETHODIMP SetTime(REFERENCE_TIME* start, REFERENCE_TIME* stop) override
+    {
+        return sample->SetTime(start, stop);
+    }
+    STDMETHODIMP IsSyncPoint() override
+    {
+        return sample->IsSyncPoint();
+    }
+    STDMETHODIMP SetSyncPoint(BOOL sync) override
+    {
+        return sample->SetSyncPoint(sync);
+    }
+    STDMETHODIMP IsPreroll() override
+    {
+        return sample->IsPreroll();
+    }
+    STDMETHODIMP SetPreroll(BOOL preroll) override
+    {
+        return sample->SetPreroll(preroll);
+    }
+    STDMETHODIMP_(LONG) GetActualDataLength() override
+    {
+        return sample->GetActualDataLength();
+    }
+    STDMETHODIMP SetActualDataLength(LONG length) override
+    {
+        return sample->SetActualDataLength(length);
+    }
+    STDMETHODIMP GetMediaType(AM_MEDIA_TYPE** type) override
+    {
+        return sample->GetMediaType(type);
+    }
+    STDMETHODIMP SetMediaType(AM_MEDIA_TYPE* type) override
+    {
+        return sample->SetMediaType(type);
+    }
+    STDMETHODIMP IsDiscontinuity() override
+    {
+        return sample->IsDiscontinuity();
+    }
+    STDMETHODIMP SetDiscontinuity(BOOL discontinuity) override
+    {
+        return sample->SetDiscontinuity(discontinuity);
+    }
+    STDMETHODIMP GetMediaTime(LONGLONG* start, LONGLONG* stop) override
+    {
+        return sample->GetMediaTime(start, stop);
+    }
+    STDMETHODIMP SetMediaTime(LONGLONG* start, LONGLONG* stop) override
+    {
+        return sample->SetMediaTime(start, stop);
+    }
+
+    STDMETHODIMP GetD3D11Texture(const int view, ID3D11Texture2D** out, UINT* outSlice) override
+    {
+        if (!out || !outSlice)
+        {
+            return E_POINTER;
+        }
+        if (view)
+        {
+            return E_INVALIDARG;
+        }
+        *out = texture.Get();
+        (*out)->AddRef();
+        *outSlice = slice;
+        return S_OK;
+    }
+};
+
+// After SetDevice with a decoder GPU, Prepare uploads the native P010 texture.
+static void ProbeNativePrepare(const std::filesystem::path& path)
+{
+    const auto graph{Graph(path)};
+    MediaFormat format;
+    format.frame.width = 64;
+    format.frame.height = 64;
+    format.frame.format = PixelFormat::P010;
+    format.frame.stride = MinimumStride(PixelFormat::P010, format.frame.width);
+    ComPtr<ID3D11Device> device;
+    D3D_FEATURE_LEVEL level{};
+    Check(::D3D11CreateDevice(nullptr,
+                              D3D_DRIVER_TYPE_HARDWARE,
+                              nullptr,
+                              0,
+                              nullptr,
+                              0,
+                              D3D11_SDK_VERSION,
+                              &device,
+                              &level,
+                              nullptr),
+          "native decoder device");
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = 64;
+    desc.Height = 64;
+    desc.MipLevels = 1;
+    desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_P010;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_DECODER;
+    ComPtr<ID3D11Texture2D> texture;
+    Check(device->CreateTexture2D(&desc, nullptr, &texture), "native P010 texture");
+    HRESULT allocatorHr{S_OK};
+    auto* const rawAllocator{new CMemAllocator(NAME("DV native samples"), nullptr, &allocatorHr)};
+    Check(allocatorHr, "native sample allocator");
+    ComPtr<IMemAllocator> allocator;
+    Check(rawAllocator->QueryInterface(IID_PPV_ARGS(&allocator)), "native allocator interface");
+    ALLOCATOR_PROPERTIES request{};
+    request.cBuffers = 1;
+    request.cbBuffer = static_cast<LONG>(ImageBytes(PixelFormat::P010, format.frame.stride, format.frame.height));
+    request.cbAlign = 1;
+    ALLOCATOR_PROPERTIES actual{};
+    Check(allocator->SetProperties(&request, &actual), "native sample properties");
+    Check(allocator->Commit(), "native sample commit");
+    ComPtr<IMediaSample> cpu;
+    Check(allocator->GetBuffer(cpu.GetAddressOf(), nullptr, nullptr, 0), "native sample buffer");
+    REFERENCE_TIME start{0};
+    REFERENCE_TIME stop{400000};
+    Check(cpu->SetTime(&start, &stop), "native sample time");
+    Check(cpu->SetActualDataLength(request.cbBuffer), "native sample length");
+    auto* const wrapped{new TextureSample(cpu.Get(), texture.Get())};
+    ComPtr<IMediaSample> sample;
+    Check(wrapped->QueryInterface(IID_PPV_ARGS(&sample)), "native sample interface");
+    wrapped->Release();
+    DvProcessor processor;
+    Check(processor.SetDevice(device.Get(), nullptr), "native SetDevice");
+    Check(processor.CheckFormat(graph.Get(), nullptr, format), "native MEL format check");
+    ComPtr<IMediaSample> result;
+    Check(processor.Prepare(graph.Get(), nullptr, sample.Get(), format, 0, 1.0, nullptr, result), "native MEL Prepare");
+    ComPtr<IDvLayerSample> layer;
+    DvFrameInfo info{};
+    if (!result || FAILED(result.As(&layer)) || !layer ||
+        FAILED(layer->GetInfo(DvTransportVersion, static_cast<UINT>(sizeof(DvFrameInfo)), &info)) || (info.pts != 0) ||
+        (processor.SourceInfo().layer != DolbyVisionSource::Layer::MEL))
+    {
+        throw std::runtime_error("native Prepare did not attach the MEL picture");
+    }
+    layer.Reset();
+    result.Reset();
+    sample.Reset();
+    cpu.Reset();
+    processor.Disconnect();
+    Check(allocator->Decommit(), "native sample decommit");
+    std::printf("PASS native MEL Prepare: %ls\n", path.filename().c_str());
+}
+
+// Native Prepare requires a P010 texture on the decoder device, at least as large as the picture.
+static void ProbeNativeRejects(const std::filesystem::path& path)
+{
+    const auto graph{Graph(path)};
+    MediaFormat format;
+    format.frame.width = 64;
+    format.frame.height = 64;
+    format.frame.format = PixelFormat::P010;
+    format.frame.stride = MinimumStride(PixelFormat::P010, format.frame.width);
+    ComPtr<ID3D11Device> hardware, warp;
+    D3D_FEATURE_LEVEL level{};
+    Check(::D3D11CreateDevice(nullptr,
+                              D3D_DRIVER_TYPE_HARDWARE,
+                              nullptr,
+                              0,
+                              nullptr,
+                              0,
+                              D3D11_SDK_VERSION,
+                              &hardware,
+                              &level,
+                              nullptr),
+          "native reject hardware device");
+    Check(::D3D11CreateDevice(
+              nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &warp, &level, nullptr),
+          "native reject WARP device");
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = 64;
+    desc.Height = 64;
+    desc.MipLevels = 1;
+    desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_P010;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    ComPtr<ID3D11Texture2D> other, tiny, nv12;
+    Check(warp->CreateTexture2D(&desc, nullptr, &other), "other-device texture");
+    desc.Width = 32;
+    desc.Height = 32;
+    Check(hardware->CreateTexture2D(&desc, nullptr, &tiny), "undersized texture");
+    desc.Width = 64;
+    desc.Height = 64;
+    desc.Format = DXGI_FORMAT_NV12;
+    Check(hardware->CreateTexture2D(&desc, nullptr, &nv12), "NV12 texture");
+    HRESULT allocatorHr{S_OK};
+    auto* const rawAllocator{new CMemAllocator(NAME("DV native reject samples"), nullptr, &allocatorHr)};
+    Check(allocatorHr, "native reject sample allocator");
+    ComPtr<IMemAllocator> allocator;
+    Check(rawAllocator->QueryInterface(IID_PPV_ARGS(&allocator)), "native reject allocator interface");
+    ALLOCATOR_PROPERTIES request{};
+    request.cBuffers = 1;
+    request.cbBuffer = static_cast<LONG>(ImageBytes(PixelFormat::P010, format.frame.stride, format.frame.height));
+    request.cbAlign = 1;
+    ALLOCATOR_PROPERTIES actual{};
+    Check(allocator->SetProperties(&request, &actual), "native reject sample properties");
+    Check(allocator->Commit(), "native reject sample commit");
+    ComPtr<IMediaSample> cpu;
+    Check(allocator->GetBuffer(cpu.GetAddressOf(), nullptr, nullptr, 0), "native reject sample buffer");
+    REFERENCE_TIME start{0};
+    REFERENCE_TIME stop{400000};
+    Check(cpu->SetTime(&start, &stop), "native reject sample time");
+    Check(cpu->SetActualDataLength(request.cbBuffer), "native reject sample length");
+    const auto wrap{[&](ID3D11Texture2D* const texture)
+                    {
+                        auto* const wrapped{new TextureSample(cpu.Get(), texture)};
+                        ComPtr<IMediaSample> sample;
+                        Check(wrapped->QueryInterface(IID_PPV_ARGS(&sample)), "native reject sample interface");
+                        wrapped->Release();
+                        return sample;
+                    }};
+    DvProcessor processor;
+    Check(processor.SetDevice(hardware.Get(), nullptr), "native reject SetDevice");
+    Check(processor.CheckFormat(graph.Get(), nullptr, format), "native reject MEL format check");
+    ComPtr<IMediaSample> rejected;
+    if (SUCCEEDED(processor.Prepare(graph.Get(), nullptr, wrap(other.Get()).Get(), format, 0, 1.0, nullptr, rejected)) ||
+        rejected)
+    {
+        throw std::runtime_error("native Prepare accepted a texture from another device");
+    }
+    rejected.Reset();
+    if (SUCCEEDED(processor.Prepare(graph.Get(), nullptr, wrap(tiny.Get()).Get(), format, 0, 1.0, nullptr, rejected)) ||
+        rejected)
+    {
+        throw std::runtime_error("native Prepare accepted an undersized texture");
+    }
+    rejected.Reset();
+    if (SUCCEEDED(processor.Prepare(graph.Get(), nullptr, wrap(nv12.Get()).Get(), format, 0, 1.0, nullptr, rejected)) ||
+        rejected)
+    {
+        throw std::runtime_error("native Prepare accepted an NV12 texture");
+    }
+    rejected.Reset();
+    D3D11_TEXTURE2D_DESC arrayDesc{};
+    arrayDesc.Width = 64;
+    arrayDesc.Height = 64;
+    arrayDesc.MipLevels = 1;
+    arrayDesc.ArraySize = 1;
+    arrayDesc.Format = DXGI_FORMAT_P010;
+    arrayDesc.SampleDesc.Count = 1;
+    arrayDesc.Usage = D3D11_USAGE_DEFAULT;
+    arrayDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    ComPtr<ID3D11Texture2D> arrayTexture;
+    Check(hardware->CreateTexture2D(&arrayDesc, nullptr, &arrayTexture), "slice texture");
+    auto* const sliced{new TextureSample(cpu.Get(), arrayTexture.Get(), 1U)};
+    ComPtr<IMediaSample> sliceSample;
+    Check(sliced->QueryInterface(IID_PPV_ARGS(&sliceSample)), "slice sample interface");
+    sliced->Release();
+    if (SUCCEEDED(processor.Prepare(graph.Get(), nullptr, sliceSample.Get(), format, 0, 1.0, nullptr, rejected)) ||
+        rejected)
+    {
+        throw std::runtime_error("native Prepare accepted texture slice 1");
+    }
+    sliceSample.Reset();
+    cpu.Reset();
+    processor.Disconnect();
+    Check(allocator->Decommit(), "native reject sample decommit");
+    std::printf("PASS native Prepare rejects another device, an undersized texture, NV12, and slice 1: %ls\n",
+                path.filename().c_str());
+}
+
+// A decoder mutex is held while Prepare reads the enhancement picture.
+static void ProbeDeviceMutex(const std::filesystem::path& path)
+{
+    const auto graph{Graph(path)};
+    MediaFormat format;
+    format.frame.width = 64;
+    format.frame.height = 64;
+    format.frame.format = PixelFormat::P010;
+    format.frame.stride = MinimumStride(PixelFormat::P010, format.frame.width);
+    const HANDLE mutex{::CreateMutexW(nullptr, FALSE, nullptr)};
+    if (!mutex)
+    {
+        throw std::runtime_error("decoder mutex");
+    }
+    DvProcessor processor;
+    Check(processor.SetDevice(nullptr, mutex), "SetDevice mutex");
+    Check(processor.CheckFormat(graph.Get(), nullptr, format), "MEL format after mutex SetDevice");
+    HRESULT allocatorHr{S_OK};
+    auto* const rawAllocator{new CMemAllocator(NAME("DV mutex samples"), nullptr, &allocatorHr)};
+    Check(allocatorHr, "mutex sample allocator");
+    ComPtr<IMemAllocator> allocator;
+    Check(rawAllocator->QueryInterface(IID_PPV_ARGS(&allocator)), "mutex allocator interface");
+    ALLOCATOR_PROPERTIES request{};
+    request.cBuffers = 1;
+    request.cbBuffer = static_cast<LONG>(ImageBytes(PixelFormat::P010, format.frame.stride, format.frame.height));
+    request.cbAlign = 1;
+    ALLOCATOR_PROPERTIES actual{};
+    Check(allocator->SetProperties(&request, &actual), "mutex sample properties");
+    Check(allocator->Commit(), "mutex sample commit");
+    ComPtr<IMediaSample> sample;
+    Check(allocator->GetBuffer(sample.GetAddressOf(), nullptr, nullptr, 0), "mutex sample buffer");
+    REFERENCE_TIME start{0};
+    REFERENCE_TIME stop{400000};
+    Check(sample->SetTime(&start, &stop), "mutex sample time");
+    Check(sample->SetActualDataLength(request.cbBuffer), "mutex sample length");
+    ComPtr<IMediaSample> result;
+    Check(processor.Prepare(graph.Get(), nullptr, sample.Get(), format, 0, 1.0, nullptr, result), "mutex MEL Prepare");
+    if (!result)
+    {
+        throw std::runtime_error("mutex SetDevice attached no MEL sample");
+    }
+    result.Reset();
+    sample.Reset();
+    processor.Disconnect();
+    Check(allocator->Decommit(), "mutex sample decommit");
+    ::CloseHandle(mutex);
+    DvProcessor invalid;
+    if (SUCCEEDED(invalid.SetDevice(nullptr, reinterpret_cast<HANDLE>(1))))
+    {
+        throw std::runtime_error("SetDevice accepted an invalid mutex");
+    }
+    std::printf("PASS SetDevice mutex still prepares MEL: %ls\n", path.filename().c_str());
+    std::printf("PASS SetDevice rejects an invalid mutex: %ls\n", path.filename().c_str());
+}
+
 static void ProbeCancelMetadata(const std::filesystem::path& path)
 {
     const auto graph{Graph(path)};
@@ -1895,6 +2464,346 @@ static void ProbeCancelMetadata(const std::filesystem::path& path)
     }
     processor.Disconnect();
     std::printf("PASS cancel and resume FileMetadata: %ls\n", path.filename().c_str());
+}
+
+static void ProbeNegativeMetadata(const std::filesystem::path& path)
+{
+    const auto graph{Graph(path)};
+    MediaFormat format;
+    format.frame.width = 64;
+    format.frame.height = 64;
+    format.frame.format = PixelFormat::P010;
+    DvProcessor processor;
+    Check(processor.CheckFormat(graph.Get(), nullptr, format), "negative metadata format check");
+    std::vector<BYTE> dovi, plus;
+    if ((processor.FileMetadata(graph.Get(), nullptr, -1, &dovi, &plus) != S_FALSE) || !dovi.empty())
+    {
+        throw std::runtime_error("FileMetadata accepted a negative time");
+    }
+    if (processor.FileMetadata(graph.Get(), nullptr, 0, nullptr, nullptr) != S_FALSE)
+    {
+        throw std::runtime_error("FileMetadata with no outputs still read the file");
+    }
+    dovi.clear();
+    if ((processor.FileMetadata(graph.Get(), nullptr, 0, &dovi, nullptr) != S_OK) ||
+        (dovi.size() != sizeof(MediaSideDataDOVIMetadata)))
+    {
+        throw std::runtime_error("FileMetadata with only the Dolby Vision output missed the RPU");
+    }
+    dovi.clear();
+    plus.clear();
+    if ((processor.FileMetadata(graph.Get(), nullptr, 20000000, &dovi, &plus) != S_FALSE) || !dovi.empty())
+    {
+        throw std::runtime_error("FileMetadata past the last picture still returned an RPU");
+    }
+    processor.Disconnect();
+    std::printf("PASS FileMetadata rejects a negative time: %ls\n", path.filename().c_str());
+    std::printf("PASS FileMetadata with no outputs: %ls\n", path.filename().c_str());
+    std::printf("PASS FileMetadata with only the Dolby Vision output: %ls\n", path.filename().c_str());
+    std::printf("PASS FileMetadata past the last picture: %ls\n", path.filename().c_str());
+}
+
+// Prepare needs sample times, a complete P010 buffer, and a nonnegative file time.
+static void ProbePrepareRejects(const std::filesystem::path& path)
+{
+    const auto graph{Graph(path)};
+    MediaFormat format;
+    format.frame.width = 64;
+    format.frame.height = 64;
+    format.frame.format = PixelFormat::P010;
+    format.frame.stride = MinimumStride(PixelFormat::P010, format.frame.width);
+    DvProcessor processor;
+    Check(processor.CheckFormat(graph.Get(), nullptr, format), "reject Prepare format check");
+    HRESULT allocatorHr{S_OK};
+    auto* const rawAllocator{new CMemAllocator(NAME("DV reject samples"), nullptr, &allocatorHr)};
+    Check(allocatorHr, "reject sample allocator");
+    ComPtr<IMemAllocator> allocator;
+    Check(rawAllocator->QueryInterface(IID_PPV_ARGS(&allocator)), "reject allocator interface");
+    ALLOCATOR_PROPERTIES request{};
+    request.cBuffers = 1;
+    request.cbBuffer = static_cast<LONG>(ImageBytes(PixelFormat::P010, format.frame.stride, format.frame.height));
+    request.cbAlign = 1;
+    ALLOCATOR_PROPERTIES actual{};
+    Check(allocator->SetProperties(&request, &actual), "reject sample properties");
+    Check(allocator->Commit(), "reject sample commit");
+    ComPtr<IMediaSample> sample;
+    Check(allocator->GetBuffer(sample.GetAddressOf(), nullptr, nullptr, 0), "reject sample buffer");
+    Check(sample->SetActualDataLength(request.cbBuffer), "reject sample length");
+    Check(sample->SetTime(nullptr, nullptr), "clear reject sample time");
+    ComPtr<IMediaSample> untimed;
+    if (SUCCEEDED(processor.Prepare(graph.Get(), nullptr, sample.Get(), format, 0, 1.0, nullptr, untimed)) || untimed)
+    {
+        throw std::runtime_error("Prepare accepted a sample without timestamps");
+    }
+    REFERENCE_TIME start{0};
+    REFERENCE_TIME stop{400000};
+    Check(sample->SetTime(&start, &stop), "restore reject sample time");
+    Check(sample->SetActualDataLength(request.cbBuffer / 2), "short reject sample");
+    ComPtr<IMediaSample> truncated;
+    if (SUCCEEDED(processor.Prepare(graph.Get(), nullptr, sample.Get(), format, 0, 1.0, nullptr, truncated)) || truncated)
+    {
+        throw std::runtime_error("Prepare accepted a truncated P010 buffer");
+    }
+    Check(sample->SetActualDataLength(request.cbBuffer), "restore reject sample length");
+    start = -400000;
+    stop = 0;
+    Check(sample->SetTime(&start, &stop), "negative reject sample time");
+    ComPtr<IMediaSample> negative;
+    if ((processor.Prepare(graph.Get(), nullptr, sample.Get(), format, 0, 1.0, nullptr, negative) != S_OK) || negative)
+    {
+        throw std::runtime_error("Prepare with a negative file time still attached a sample");
+    }
+    sample.Reset();
+    processor.Disconnect();
+    Check(allocator->Decommit(), "reject sample decommit");
+    std::printf("PASS Prepare rejects missing timestamps and a truncated buffer: %ls\n", path.filename().c_str());
+    std::printf("PASS Prepare with a negative file time: %ls\n", path.filename().c_str());
+}
+
+// After a size change the enhancement layer is off, so Prepare returns no sample.
+static void ProbeChangedPrepare(const std::filesystem::path& path)
+{
+    const auto graph{Graph(path)};
+    MediaFormat format;
+    format.frame.width = 64;
+    format.frame.height = 64;
+    format.frame.format = PixelFormat::P010;
+    format.frame.stride = MinimumStride(PixelFormat::P010, format.frame.width);
+    DvProcessor processor;
+    Check(processor.CheckFormat(graph.Get(), nullptr, format), "changed Prepare format check");
+    MediaFormat changed{format};
+    changed.frame.width = 128;
+    changed.frame.height = 128;
+    changed.frame.stride = MinimumStride(PixelFormat::P010, changed.frame.width);
+    Check(processor.CheckFormat(graph.Get(), nullptr, changed), "changed Prepare size");
+    if (processor.Active() || !processor.SourceInfo().baseOnly)
+    {
+        throw std::runtime_error("size change left Profile 7 layered");
+    }
+    HRESULT allocatorHr{S_OK};
+    auto* const rawAllocator{new CMemAllocator(NAME("DV changed samples"), nullptr, &allocatorHr)};
+    Check(allocatorHr, "changed sample allocator");
+    ComPtr<IMemAllocator> allocator;
+    Check(rawAllocator->QueryInterface(IID_PPV_ARGS(&allocator)), "changed allocator interface");
+    ALLOCATOR_PROPERTIES request{};
+    request.cBuffers = 1;
+    request.cbBuffer = static_cast<LONG>(ImageBytes(PixelFormat::P010, changed.frame.stride, changed.frame.height));
+    request.cbAlign = 1;
+    ALLOCATOR_PROPERTIES actual{};
+    Check(allocator->SetProperties(&request, &actual), "changed sample properties");
+    Check(allocator->Commit(), "changed sample commit");
+    ComPtr<IMediaSample> sample;
+    Check(allocator->GetBuffer(sample.GetAddressOf(), nullptr, nullptr, 0), "changed sample buffer");
+    REFERENCE_TIME start{0};
+    REFERENCE_TIME stop{400000};
+    Check(sample->SetTime(&start, &stop), "changed sample time");
+    Check(sample->SetActualDataLength(request.cbBuffer), "changed sample length");
+    ComPtr<IMediaSample> result;
+    if ((processor.Prepare(graph.Get(), nullptr, sample.Get(), changed, 0, 1.0, nullptr, result) != S_FALSE) || result)
+    {
+        throw std::runtime_error("Prepare after a size change still attached a sample");
+    }
+    sample.Reset();
+    processor.Disconnect();
+    Check(allocator->Decommit(), "changed sample decommit");
+    std::printf("PASS Prepare after a Profile 7 size change: %ls\n", path.filename().c_str());
+}
+
+// Single-layer Dolby Vision keeps the decoded sample: Prepare returns S_FALSE.
+static void ProbeSingleLayerPrepare(const std::filesystem::path& path)
+{
+    const auto graph{Graph(path)};
+    MediaFormat format;
+    format.frame.width = 64;
+    format.frame.height = 64;
+    format.frame.format = PixelFormat::P010;
+    format.frame.stride = MinimumStride(PixelFormat::P010, format.frame.width);
+    DvProcessor processor;
+    Check(processor.CheckFormat(graph.Get(), nullptr, format), "single-layer Prepare format check");
+    if (processor.Active() || processor.ShouldProcess())
+    {
+        throw std::runtime_error("single-layer file selected the enhancement layer");
+    }
+    HRESULT allocatorHr{S_OK};
+    auto* const rawAllocator{new CMemAllocator(NAME("DV single-layer samples"), nullptr, &allocatorHr)};
+    Check(allocatorHr, "single-layer sample allocator");
+    ComPtr<IMemAllocator> allocator;
+    Check(rawAllocator->QueryInterface(IID_PPV_ARGS(&allocator)), "single-layer allocator interface");
+    ALLOCATOR_PROPERTIES request{};
+    request.cBuffers = 1;
+    request.cbBuffer = static_cast<LONG>(ImageBytes(PixelFormat::P010, format.frame.stride, format.frame.height));
+    request.cbAlign = 1;
+    ALLOCATOR_PROPERTIES actual{};
+    Check(allocator->SetProperties(&request, &actual), "single-layer sample properties");
+    Check(allocator->Commit(), "single-layer sample commit");
+    ComPtr<IMediaSample> sample;
+    Check(allocator->GetBuffer(sample.GetAddressOf(), nullptr, nullptr, 0), "single-layer sample buffer");
+    REFERENCE_TIME start{0};
+    REFERENCE_TIME stop{400000};
+    Check(sample->SetTime(&start, &stop), "single-layer sample time");
+    Check(sample->SetActualDataLength(request.cbBuffer), "single-layer sample length");
+    ComPtr<IMediaSample> result;
+    if ((processor.Prepare(graph.Get(), nullptr, sample.Get(), format, 0, 1.0, nullptr, result) != S_FALSE) || result)
+    {
+        throw std::runtime_error("single-layer Prepare attached a sample");
+    }
+    sample.Reset();
+    processor.Disconnect();
+    Check(allocator->Decommit(), "single-layer sample decommit");
+    std::printf("PASS single-layer Prepare: %ls\n", path.filename().c_str());
+}
+
+// 8-bit pictures leave the Dolby Vision mode unknown, so Prepare returns no sample.
+static void ProbeUnknownPrepare(const std::filesystem::path& path)
+{
+    const auto graph{Graph(path)};
+    MediaFormat format;
+    format.frame.width = 64;
+    format.frame.height = 64;
+    format.frame.format = PixelFormat::NV12;
+    format.frame.stride = MinimumStride(PixelFormat::NV12, format.frame.width);
+    DvProcessor processor;
+    Check(processor.CheckFormat(graph.Get(), nullptr, format), "unknown Prepare format check");
+    if (processor.Active() || !processor.ShouldProcess())
+    {
+        throw std::runtime_error("NV12 picture decided the DV mode");
+    }
+    HRESULT allocatorHr{S_OK};
+    auto* const rawAllocator{new CMemAllocator(NAME("DV unknown samples"), nullptr, &allocatorHr)};
+    Check(allocatorHr, "unknown sample allocator");
+    ComPtr<IMemAllocator> allocator;
+    Check(rawAllocator->QueryInterface(IID_PPV_ARGS(&allocator)), "unknown allocator interface");
+    ALLOCATOR_PROPERTIES request{};
+    request.cBuffers = 1;
+    request.cbBuffer = static_cast<LONG>(ImageBytes(PixelFormat::NV12, format.frame.stride, format.frame.height));
+    request.cbAlign = 1;
+    ALLOCATOR_PROPERTIES actual{};
+    Check(allocator->SetProperties(&request, &actual), "unknown sample properties");
+    Check(allocator->Commit(), "unknown sample commit");
+    ComPtr<IMediaSample> sample;
+    Check(allocator->GetBuffer(sample.GetAddressOf(), nullptr, nullptr, 0), "unknown sample buffer");
+    REFERENCE_TIME start{0};
+    REFERENCE_TIME stop{400000};
+    Check(sample->SetTime(&start, &stop), "unknown sample time");
+    Check(sample->SetActualDataLength(request.cbBuffer), "unknown sample length");
+    ComPtr<IMediaSample> result;
+    if ((processor.Prepare(graph.Get(), nullptr, sample.Get(), format, 0, 1.0, nullptr, result) != S_FALSE) || result)
+    {
+        throw std::runtime_error("NV12 Prepare while the mode is unknown attached a sample");
+    }
+    sample.Reset();
+    processor.Disconnect();
+    Check(allocator->Decommit(), "unknown sample decommit");
+    std::printf("PASS Prepare of NV12 while the mode is unknown: %ls\n", path.filename().c_str());
+}
+
+// Disconnect clears the source, so the next CheckFormat inspects the file again.
+static void ProbeDisconnectFormat(const std::filesystem::path& path)
+{
+    const auto graph{Graph(path)};
+    MediaFormat format;
+    format.frame.width = 64;
+    format.frame.height = 64;
+    format.frame.format = PixelFormat::P010;
+    DvProcessor processor;
+    Check(processor.CheckFormat(graph.Get(), nullptr, format), "MEL format before Disconnect");
+    if (!processor.Active() || (processor.SourceInfo().profile != 7))
+    {
+        throw std::runtime_error("MEL file did not select Profile 7");
+    }
+    processor.Disconnect();
+    if (processor.Active() || processor.SourceInfo().present)
+    {
+        throw std::runtime_error("Disconnect kept the Profile 7 source");
+    }
+    Check(processor.CheckFormat(graph.Get(), nullptr, format), "MEL format after Disconnect");
+    if (!processor.Active() || (processor.SourceInfo().profile != 7))
+    {
+        throw std::runtime_error("CheckFormat after Disconnect did not select Profile 7");
+    }
+    processor.Disconnect();
+    std::printf("PASS CheckFormat after Disconnect: %ls\n", path.filename().c_str());
+}
+
+// Disconnect clears the source, so the next Prepare inspects the file again.
+static void ProbeDisconnectPrepare(const std::filesystem::path& path)
+{
+    const auto graph{Graph(path)};
+    MediaFormat format;
+    format.frame.width = 64;
+    format.frame.height = 64;
+    format.frame.format = PixelFormat::P010;
+    format.frame.stride = MinimumStride(PixelFormat::P010, format.frame.width);
+    DvProcessor processor;
+    Check(processor.CheckFormat(graph.Get(), nullptr, format), "MEL format before Prepare Disconnect");
+    HRESULT allocatorHr{S_OK};
+    auto* const rawAllocator{new CMemAllocator(NAME("DV disconnect samples"), nullptr, &allocatorHr)};
+    Check(allocatorHr, "disconnect sample allocator");
+    ComPtr<IMemAllocator> allocator;
+    Check(rawAllocator->QueryInterface(IID_PPV_ARGS(&allocator)), "disconnect allocator interface");
+    ALLOCATOR_PROPERTIES request{};
+    request.cBuffers = 1;
+    request.cbBuffer = static_cast<LONG>(ImageBytes(PixelFormat::P010, format.frame.stride, format.frame.height));
+    request.cbAlign = 1;
+    ALLOCATOR_PROPERTIES actual{};
+    Check(allocator->SetProperties(&request, &actual), "disconnect sample properties");
+    Check(allocator->Commit(), "disconnect sample commit");
+    ComPtr<IMediaSample> sample;
+    Check(allocator->GetBuffer(sample.GetAddressOf(), nullptr, nullptr, 0), "disconnect sample buffer");
+    REFERENCE_TIME start{0};
+    REFERENCE_TIME stop{400000};
+    Check(sample->SetTime(&start, &stop), "disconnect sample time");
+    Check(sample->SetActualDataLength(request.cbBuffer), "disconnect sample length");
+    ComPtr<IMediaSample> first;
+    Check(processor.Prepare(graph.Get(), nullptr, sample.Get(), format, 0, 1.0, nullptr, first),
+          "MEL Prepare before Disconnect");
+    if (!first)
+    {
+        throw std::runtime_error("Prepare before Disconnect attached no sample");
+    }
+    first.Reset();
+    processor.Disconnect();
+    ComPtr<IMediaSample> after;
+    Check(processor.Prepare(graph.Get(), nullptr, sample.Get(), format, 0, 1.0, nullptr, after),
+          "MEL Prepare after Disconnect");
+    if (!after || !processor.Active() || (processor.SourceInfo().profile != 7))
+    {
+        throw std::runtime_error("Prepare after Disconnect did not attach the MEL picture");
+    }
+    after.Reset();
+    sample.Reset();
+    processor.Disconnect();
+    Check(allocator->Decommit(), "disconnect sample decommit");
+    std::printf("PASS Prepare after Disconnect: %ls\n", path.filename().c_str());
+}
+
+// Disconnect clears the source, so the next FileMetadata inspects the file again.
+static void ProbeDisconnectMetadata(const std::filesystem::path& path)
+{
+    const auto graph{Graph(path)};
+    MediaFormat format;
+    format.frame.width = 64;
+    format.frame.height = 64;
+    format.frame.format = PixelFormat::P010;
+    DvProcessor processor;
+    Check(processor.CheckFormat(graph.Get(), nullptr, format), "metadata format before Disconnect");
+    std::vector<BYTE> dovi;
+    std::vector<BYTE> plus;
+    if ((processor.FileMetadata(graph.Get(), nullptr, 0, &dovi, &plus) != S_OK) ||
+        (dovi.size() != sizeof(MediaSideDataDOVIMetadata)))
+    {
+        throw std::runtime_error("FileMetadata before Disconnect missed the RPU");
+    }
+    processor.Disconnect();
+    dovi.clear();
+    plus.clear();
+    if ((processor.FileMetadata(graph.Get(), nullptr, 0, &dovi, &plus) != S_OK) ||
+        (dovi.size() != sizeof(MediaSideDataDOVIMetadata)))
+    {
+        throw std::runtime_error("FileMetadata after Disconnect missed the RPU");
+    }
+    processor.Disconnect();
+    std::printf("PASS FileMetadata after Disconnect: %ls\n", path.filename().c_str());
 }
 
 int wmain(int argc, wchar_t** argv)
@@ -1933,6 +2842,7 @@ int wmain(int argc, wchar_t** argv)
         const auto profile5{folder / L"profile5.mkv"};
         WriteProfile5(profile5);
         ProbeProfile5(profile5);
+        ProbeSingleLayerPrepare(profile5);
         ProbeEightThenTen(profile5);
         ProbePqEight(profile5);
         ProbeRateChanged(profile5);
@@ -1940,13 +2850,16 @@ int wmain(int argc, wchar_t** argv)
         const auto profile8{folder / L"profile8.mkv"};
         WriteProfile8(profile8);
         ProbeProfile8(profile8);
+        ProbeSingleLayerPrepare(profile8);
         const auto hdr10Plus{folder / L"hdr10plus.mkv"};
         WriteHdr10Plus(hdr10Plus);
         ProbeHdr10Plus(hdr10Plus);
+        ProbeSingleLayerPrepare(hdr10Plus);
         ProbeRateChanged(hdr10Plus);
         const auto containerHdr{folder / L"container-hdr.mkv"};
         WriteContainerHdr(containerHdr);
         ProbeContainerHdr(containerHdr);
+        ProbeSingleLayerPrepare(containerHdr);
         const auto headerOverSei{folder / L"header-over-sei.mkv"};
         WriteHeaderOverSei(headerOverSei);
         ProbeHeaderOverSei(headerOverSei);
@@ -1954,11 +2867,25 @@ int wmain(int argc, wchar_t** argv)
         WriteMp4Hdr(mp4Hdr);
         ProbeMp4Hdr(mp4Hdr);
         ProbeConnected(profile5, hdr10Plus);
+        ProbeTwoFiles(profile5, hdr10Plus);
         ProbeCancelMetadata(profile5);
+        ProbeNegativeMetadata(profile5);
+        ProbeDisconnectMetadata(profile5);
         const auto mel{folder / L"mel.mkv"};
         WriteMel(mel);
         ProbePrepare(mel);
+        ProbeUnknownPrepare(mel);
+        ProbeDisconnectFormat(mel);
+        ProbeDisconnectPrepare(mel);
         ProbeInterlacedMel(mel);
+        ProbeLayeredMetadata(mel);
+        ProbePrepareTime(mel);
+        ProbePrepareRejects(mel);
+        ProbeChangedPrepare(mel);
+        ProbeSetDevice(mel);
+        ProbeNativePrepare(mel);
+        ProbeNativeRejects(mel);
+        ProbeDeviceMutex(mel);
         ProbeRateChanged(mel);
         ChangedUpstream(mel);
         ChangedUpstream(hdr10Plus);

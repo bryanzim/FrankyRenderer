@@ -5,6 +5,7 @@
 
 #ifdef _WIN32
 #include <Windows.h>
+#include <dvdmedia.h>
 #include <uuids.h>
 #endif
 
@@ -543,7 +544,14 @@ int main()
     Require(!Rejected(Subtype(FourCC('Y', '8', '0', '0')), 63, 31), "gray accepts an odd size");
     Require(Rejected(Subtype(FourCC('X', 'X', 'X', 'X')), 64, 32), "unknown subtype");
     Require(Rejected(MEDIASUBTYPE_RGB24, 0, 32), "zero width");
+    Require(Rejected(MEDIASUBTYPE_RGB24, -64, 32), "negative width");
     Require(Rejected(Subtype(FourCC('N', 'V', '1', '2')), 64, 0), "zero height");
+    Require(!Rejected(Subtype(FourCC('N', 'V', '1', '2')), 16384, 32), "width 16384");
+    Require(Rejected(Subtype(FourCC('N', 'V', '1', '2')), 16385, 32), "width above 16384");
+    Require(!Rejected(Subtype(FourCC('N', 'V', '1', '2')), 64, 16384), "height 16384");
+    Require(Rejected(Subtype(FourCC('N', 'V', '1', '2')), 64, 16385), "height above 16384");
+    Require(Rejected(Subtype(FourCC('N', 'V', '1', '2')), 64, LONG_MIN), "LONG_MIN height");
+    Require(Rejected(Subtype(FourCC('N', 'V', '1', '2')), 64, -16385), "NV12 height -16385");
 
     VIDEOINFOHEADER2 info{};
     info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
@@ -567,8 +575,43 @@ int main()
     type.majortype = MEDIATYPE_Video;
     type.cbFormat = sizeof(VIDEOINFOHEADER2) - 1U;
     Require(FAILED(ParseFormat(type, format)), "truncated VIDEOINFOHEADER2");
+    VIDEOINFOHEADER basic{};
+    basic.bmiHeader = info.bmiHeader;
+    type.formattype = FORMAT_VideoInfo;
+    type.cbFormat = sizeof(VIDEOINFOHEADER) - 1U;
+    type.pbFormat = reinterpret_cast<BYTE*>(&basic);
+    Require(FAILED(ParseFormat(type, format)), "truncated VIDEOINFOHEADER");
+    type.formattype = FORMAT_None;
+    type.cbFormat = sizeof(info);
+    type.pbFormat = reinterpret_cast<BYTE*>(&info);
+    Require(FAILED(ParseFormat(type, format)), "unknown format type");
+    type.formattype = FORMAT_VideoInfo2;
+    type.cbFormat = 0U;
+    type.pbFormat = reinterpret_cast<BYTE*>(&info);
+    Require(FAILED(ParseFormat(type, format)), "VIDEOINFOHEADER2 cbFormat 0");
+    type.formattype = FORMAT_MPEG2Video;
+    type.cbFormat = sizeof(info);
+    Require(FAILED(ParseFormat(type, format)), "FORMAT_MPEG2Video");
+    type.formattype = FORMAT_VideoInfo;
+    type.cbFormat = sizeof(basic);
+    type.pbFormat = reinterpret_cast<BYTE*>(&basic);
+    basic.bmiHeader.biWidth = 0;
+    Require(FAILED(ParseFormat(type, format)), "VIDEOINFOHEADER zero width");
+    basic.bmiHeader.biWidth = 64;
+    basic.bmiHeader.biHeight = 0;
+    Require(FAILED(ParseFormat(type, format)), "VIDEOINFOHEADER zero height");
+    type.formattype = FORMAT_VideoInfo2;
+    type.subtype = lavRaw;
+    type.cbFormat = sizeof(info);
+    type.pbFormat = reinterpret_cast<BYTE*>(&info);
+    info.bmiHeader.biWidth = 64;
+    info.bmiHeader.biHeight = 32;
+    info.bmiHeader.biCompression = FourCC('X', 'X', 'X', 'X');
+    Require(FAILED(ParseFormat(type, format)), "LAV raw unknown compression");
 
     std::puts("PASS pixel formats: subtypes, layout, stride, image size, odd chroma, unknown types, "
-              "zero height, missing format, non-video, truncated format");
+              "zero height, 16384 bounds, LONG_MIN height, missing format, non-video, truncated format, "
+              "negative width, unknown format type, NV12 height -16385, cbFormat 0, MPEG2 format, "
+              "VIDEOINFOHEADER zero size, LAV raw unknown compression");
     return 0;
 }
