@@ -27,6 +27,9 @@ WORK = ROOT / "build" / "win32-deps"
 LOCK = ROOT / "deps" / "packages-win32.lock.json"
 SOURCE = json.loads((ROOT / "deps" / "libplacebo-source.lock.json").read_text(encoding="utf-8"))
 FFMPEG_LOCK = json.loads((ROOT / "deps" / "dv-ffmpeg.lock.json").read_text(encoding="utf-8"))
+# GCC assumes a 16-byte stack. MSVC and Clang-cl Win32 callers keep 4-byte
+# alignment, so FFmpeg functions that store SSE values on the stack realign on entry.
+WIN32_FFMPEG_CFLAGS = "-mstackrealign"
 PATCHES = ROOT / "deps" / "patches" / "libplacebo"
 HOST_TOOLS = ROOT / "build" / "libplacebo-runtime"
 
@@ -283,7 +286,7 @@ def build_ffmpeg() -> None:
             options.append("--arch=x86")
         else:
             options.append(option)
-    options += ["--extra-ldflags=-static-libgcc"]
+    options += ["--extra-ldflags=-static-libgcc", "--extra-cflags=" + WIN32_FFMPEG_CFLAGS]
     configure = "./configure " + " ".join("'" + option + "'" for option in options)
     bash = str(git / "bin" / "bash.exe")
     subprocess.run([bash, "-c", configure], cwd=work, env=environment, check=True)
@@ -308,6 +311,7 @@ def build_ffmpeg() -> None:
     for name, path in built.items():
         shutil.copy2(path, LAV / "bin" / name)
     (LAV / ".commit").write_text(FFMPEG_LOCK["commit"] + "\n", encoding="ascii")
+    (LAV / ".cflags").write_text(WIN32_FFMPEG_CFLAGS + "\n", encoding="ascii")
     print("Built Win32 lavffmpeg", FFMPEG_LOCK["commit"][:12], flush=True)
 
 
@@ -374,10 +378,13 @@ def main() -> int:
     if not placebo_is_current():
         build_libplacebo()
     stamp = LAV / ".commit"
+    flags = LAV / ".cflags"
     if (
         not (LAV / "bin" / "avcodec-lav-63.dll").is_file()
         or not stamp.is_file()
         or stamp.read_text(encoding="ascii").strip() != FFMPEG_LOCK["commit"]
+        or not flags.is_file()
+        or flags.read_text(encoding="ascii").strip() != WIN32_FFMPEG_CFLAGS
     ):
         build_ffmpeg()
     write_import_libs()

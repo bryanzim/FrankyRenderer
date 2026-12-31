@@ -222,7 +222,7 @@ inline constexpr std::array<ShaderInfo, ShaderBuiltinCount> BuiltinShaderCatalog
      L"Image Downscaling",
      L"Detail-preserving downscaling. Requires a smaller output size.",
      1,
-     {{{"LBD", 1.0f, 0.0f, 3.0f, false}}}},
+     {{{"LBD", 1.0f, 0.0f, 4.0f, false}}}},
     // Appended so stored shader indices keep their meaning; the chain order
     // places them after RAVU Zoom AR R2.
     {"ravu_zoom_r3.glsl",

@@ -3,7 +3,7 @@
     "package": "LAV Filters",
     "folder": "lavfilters",
     "repository": "https://github.com/bryanzim/LAVFilters.git",
-    "commit": "bcab534a2e7eac7e00f47dfd65ceb3c0e77541b9",
+    "commit": "ab678fea8716bd42a419aca3bace350e4ede4b22",
     "use": "Local file playback checks only; built from our fork and never packaged",
     "license": "GPL-2.0-or-later"
   },

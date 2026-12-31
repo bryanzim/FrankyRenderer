@@ -1068,17 +1068,41 @@ class PatternStream final : public CSourceStream
 };
 
 // Only the question for the current domain; the disc lives as long as the test.
+// Win32 COM is stdcall, so these entries must pop their arguments.
+static HRESULT STDMETHODCALLTYPE DvdQueryInterface([[maybe_unused]] IDvdInfo2* const self,
+                                                   [[maybe_unused]] REFIID id,
+                                                   [[maybe_unused]] void** const out)
+{
+    return E_NOTIMPL;
+}
+
+static ULONG STDMETHODCALLTYPE DvdAddRefRelease([[maybe_unused]] IDvdInfo2* const self)
+{
+    return 1;
+}
+
+static HRESULT STDMETHODCALLTYPE DvdGetCurrentDomain([[maybe_unused]] IDvdInfo2* const self, DVD_DOMAIN* const domain)
+{
+    *domain = dvdDomain;
+    return S_OK;
+}
+
+static HRESULT STDMETHODCALLTYPE DvdNotImpl()
+{
+    return E_NOTIMPL;
+}
+
 [[nodiscard]] static IDvdInfo2* TestDisc()
 {
     static std::array<void*, 64U> table{};
     static void** disc{table.data()};
     for (auto& method : table)
     {
-        method = reinterpret_cast<void*>(+[]() -> HRESULT { return E_NOTIMPL; });
+        method = reinterpret_cast<void*>(&DvdNotImpl);
     }
-    table[1U] = table[2U] = reinterpret_cast<void*>(+[]([[maybe_unused]] void* const self) -> ULONG { return 1; });
-    table[3] = reinterpret_cast<void*>(+[]([[maybe_unused]] void* const self, DVD_DOMAIN* domain) -> HRESULT
-                                       { return *domain = dvdDomain, S_OK; });
+    table[0U] = reinterpret_cast<void*>(&DvdQueryInterface);
+    table[1U] = table[2U] = reinterpret_cast<void*>(&DvdAddRefRelease);
+    table[3U] = reinterpret_cast<void*>(&DvdGetCurrentDomain);
     return reinterpret_cast<IDvdInfo2*>(&disc);
 }
 
