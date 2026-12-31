@@ -2,8 +2,7 @@
 
 Requires Windows x64 and CPython 3.15 or later. Compiler packages and Python wheels are
 verified against checked-in SHA-256 locks. No global toolchain is modified.
-The fork already contains the renderer patches. The files in
-deps/patches/libplacebo remain for license shipping.
+The pinned fork already contains the renderer changes.
 """
 
 import ctypes

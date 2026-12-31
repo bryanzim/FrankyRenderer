@@ -1,8 +1,8 @@
 # libplacebo 7.420.0 with the renderer patches
 
 FrankyRenderer builds our libplacebo fork at commit
-`112a3cffefcf5438746054a5da339db76cf3f50a`. That tree is fork master as of
-30 December 2026. It includes the later upstream API 420 motion-estimation and
+`481be918add2ea2c92088186a29a60338ad28a4f`. That tree is fork master as of
+31 December 2026. It includes the later upstream API 420 motion-estimation and
 frame-interpolation work plus the renderer patches already carried on the fork.
 The API is 420. The matching DLL is `libplacebo-420.dll`.
 Our renderer-side screenshot correction is retained.
@@ -14,47 +14,9 @@ Our renderer-side screenshot correction is retained.
 - `src/deps/libplacebo-python.lock.json` pins the Meson/glad code-generation tools.
 - `python src/Tools/fetch_dependencies.py` restores the runtime dependencies and builds
   libplacebo locally through `src/Tools/build_libplacebo.py`. A verified cache avoids
-  rebuilding unchanged inputs. The renderer patches already live on the fork.
-  `0008-mingw-dxgi-format-names.patch` and `0009-vulkan-test-prototypes.patch`
-  are applied locally. The files in
-  `src/deps/patches/libplacebo` are shipped under `licenses/dependencies/libplacebo/patches`.
-- `0001-d3d11-dense-uav-slots.patch` numbers D3D11 UAV slots densely. Upstream reused
-  the shader binding index, so a compute pass with many inputs (deinterlacing NV12
-  with LUTs, at native size) put its output at UAV 8 and failed on feature level
-  11_0 devices, which decoders may supply. Check on every update whether upstream
-  has fixed this, and remove the patch when it has.
-- `0002-error-diffusion-tiles.patch` runs error diffusion in tiles with one work
-  group each. Upstream used one work group for the whole image, which kept most of
-  the GPU idle for milliseconds per frame, and large kernels or 4K output exceeded
-  the shared memory and fell back to Blue Noise. Each tile first runs over a margin
-  of its neighbours so the seams stay invisible. Keep it until upstream parallelises.
-- `0004-output-size-crop.patch` grows `OUTPUT` for user shader hooks by the part of
-  the hooked texture that is cropped away. Shaders like RAVU Zoom scale the whole
-  texture to `OUTPUT` size, so with a black bar crop the shown part fell short and
-  the main scaler ran again. Keep it while upstream sizes `OUTPUT` from `dst_rect` alone.
-  It also keeps `target_size` positive with a turned or mirrored picture (issue 114).
-- `0005-frame-mix-dynamic-hdr.patch` leaves the scene's HDR metadata out of the
-  conversions that mix two frames. With HDR passed on unchanged and a scene peak
-  above the file's peak, upstream tone mapped mixed frames a second time, so they
-  were darker and Smooth Motion flickered. `test_input_consistency` checks it.
-- `0006-bwdif-still-parts.patch` weaves the two fields in Bwdif where nothing moved
-  around a pixel. Upstream only weaves at a difference of exactly zero, which noise
-  prevents, so thin still lines (signs, logos, scores) flickered (issue 117).
-  It also keeps new pixels within the lines above and below, follows slanted edges
-  up to 6 pixels and even sideways movement (news tickers) up to 8 pixels per field.
-  Smooth parts finish at once, which pays for these searches.
-- `0007-win32-heap-align.patch` keeps libplacebo heap allocations 16-byte aligned
-  on Windows. mingw32 `malloc` is only 8-byte aligned, and GCC then stores into
-  D3D11 pass objects with `movaps`, which faults. Keep it while Win32 builds use
-  that allocator.
-- `0008-mingw-dxgi-format-names.patch` names the newer DXGI formats only when the
-  MinGW headers declare them. libplacebo 7.420 lists `A4B4G4R4_UNORM` and the
-  sampler-feedback formats; the pinned MinGW headers still stop at `V408`.
-  This patch is applied locally because it is not yet on the fork.
-- `0009-vulkan-test-prototypes.patch` includes `<vulkan/vulkan.h>` before the
-  internal headers that define `VK_NO_PROTOTYPES`. The Vulkan test then still
-  sees `vkGetInstanceProcAddr` and `vkDestroySurfaceKHR`. This patch is applied
-  locally because it is not yet on the fork.
+  rebuilding unchanged inputs. The renderer changes already live on the pinned
+  fork, including the MinGW DXGI format-name guards and the Vulkan test
+  prototype include order.
 - The matching API-420 headers, DLL and MSVC import definition are used together.
   Packaged `libplacebo-420.dll` retains the user-facing name `VideoProcessing.dll`.
 - Frame-mixing timestamps use the upstream double-precision representation.

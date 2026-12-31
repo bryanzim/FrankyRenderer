@@ -1,9 +1,9 @@
 [
   {
-    "file": "libplacebo-112a3cffefcf5438746054a5da339db76cf3f50a.tar.gz",
-    "url": "https://codeload.github.com/bryanzim/libplacebo/tar.gz/112a3cffefcf5438746054a5da339db76cf3f50a",
-    "sha256": "dc61237cb27fbd0a77ff2abcdbfdc27add7d25f1c4b46898f4bb7f243fee9809",
-    "size": 1090904
+    "file": "libplacebo-481be918add2ea2c92088186a29a60338ad28a4f.tar.gz",
+    "url": "https://codeload.github.com/bryanzim/libplacebo/tar.gz/481be918add2ea2c92088186a29a60338ad28a4f",
+    "sha256": "be568a471b1e206b498abef218e455399c10e7186e4633d0f7af8e441255ea4e",
+    "size": 1090993
   },
   {
     "file": "zlib.tar.gz",
