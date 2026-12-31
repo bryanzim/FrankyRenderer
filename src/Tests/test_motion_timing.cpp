@@ -6,6 +6,8 @@
 #include "Renderer/MotionTiming.h"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -19,6 +21,22 @@ static void Check(const bool ok, const char* const text)
     {
         std::printf("FAIL %s\n", text);
         std::exit(1);
+    }
+}
+
+static void HoldUntilBlocked(const std::atomic<bool>& entered, const std::atomic<bool>& released)
+{
+    const auto start{std::chrono::steady_clock::now()};
+    while (!entered.load())
+    {
+        Check((std::chrono::steady_clock::now() - start) < std::chrono::seconds(5), "the decoder thread starts");
+        std::this_thread::yield();
+    }
+    const auto until{std::chrono::steady_clock::now() + std::chrono::milliseconds(200)};
+    while (std::chrono::steady_clock::now() < until)
+    {
+        Check(!released.load(), "a full queue holds the decoder");
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 }
 
@@ -351,38 +369,40 @@ int main()
         // CPU Queue: in order, bounded, and a flush releases a waiting decoder.
         InboundQueue<int> queue;
         Check(queue.Push(1, 2) && queue.Push(2, 2) && (queue.Size() == 2), "the decoder fills the queue");
-        bool released{false}, pushed{true};
+        std::atomic<bool> entered{false}, released{false}, pushed{true};
         std::thread decoder(
             [&]
             {
-                pushed = queue.Push(3, 2);
-                released = true;
+                entered.store(true);
+                pushed.store(queue.Push(3, 2));
+                released.store(true);
             });
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        Check(!released, "a full queue holds the decoder");
+        HoldUntilBlocked(entered, released);
         int item{0};
         std::uint64_t generation{0U};
         Check(queue.TryPop(item, generation) && (item == 1U) && queue.Current(generation), "pictures leave in order");
         queue.Done();
         decoder.join();
-        Check(pushed && (queue.Size() == 2), "room lets the waiting picture in");
+        Check(pushed.load() && (queue.Size() == 2), "room lets the waiting picture in");
         Check(queue.Pop(item, generation) && (item == 2U), "the next picture follows");
         queue.Clear();
         Check(!queue.Current(generation), "a picture taken before a flush is stale");
         queue.Done();
         Check((queue.Size() == 0U) && !queue.TryPop(item, generation), "a flush drops the queued pictures");
         Check(queue.Push(4, 1), "after the flush");
-        released = false;
+        entered.store(false);
+        released.store(false);
         std::thread waiting(
             [&]
             {
-                pushed = queue.Push(5, 1);
-                released = true;
+                entered.store(true);
+                pushed.store(queue.Push(5, 1));
+                released.store(true);
             });
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        HoldUntilBlocked(entered, released);
         queue.Clear();
         waiting.join();
-        Check(released && !pushed, "a flush releases a waiting decoder without its picture");
+        Check(released.load() && !pushed.load(), "a flush releases a waiting decoder without its picture");
         Check(queue.WaitDrained(std::chrono::milliseconds(10)), "an empty queue is drained");
         queue.Push(6, 1);
         Check(!queue.WaitDrained(std::chrono::milliseconds(10)), "a queued picture is not drained");

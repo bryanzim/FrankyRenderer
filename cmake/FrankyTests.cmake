@@ -40,7 +40,7 @@ set_target_properties(franky_filter_pixels PROPERTIES POSITION_INDEPENDENT_CODE 
 
 function(franky_add_test name)
   cmake_parse_arguments(TEST
-    "GPU;NO_RUN;NEEDS_AX"
+    "GPU;NO_RUN;NEEDS_AX;SHADERS"
     "RUNNER;TIMEOUT;LABEL"
     "SOURCES;OBJECTS;LIBS;DEFINES;ARGS;SKIP_UNLESS"
     ${ARGN})
@@ -89,6 +89,8 @@ function(franky_add_test name)
     SKIP_RETURN_CODE 77)
   if(TEST_GPU)
     set_tests_properties(${name} PROPERTIES RESOURCE_LOCK gpu RUN_SERIAL TRUE)
+  elseif(TEST_SHADERS)
+    set_tests_properties(${name} PROPERTIES RESOURCE_LOCK shaders)
   endif()
   if(TEST_LABEL)
     set_tests_properties(${name} PROPERTIES LABELS "${TEST_LABEL}")
@@ -322,7 +324,7 @@ franky_add_test(test_native_hdr RUNNER native-hdr GPU
   LIBS ${FRANKY_PLACEBO_LIBS} d3d11 dxgi user32)
 franky_add_test(test_rtx_scaling RUNNER rtx-scaling GPU
   LIBS ${FRANKY_PLACEBO_LIBS} d3d11 dxgi)
-franky_add_test(test_user_shaders RUNNER user-shaders GPU TIMEOUT 120
+franky_add_test(test_user_shaders RUNNER user-shaders GPU SHADERS TIMEOUT 120
   LIBS ${FRANKY_PLACEBO_LIBS} d3d11 dxgi advapi32)
 franky_add_test(test_dither_options RUNNER dither-options
   LIBS ${FRANKY_PLACEBO_LIBS})
@@ -350,7 +352,7 @@ franky_add_test(test_quality_benchmark RUNNER quality-benchmark GPU TIMEOUT 120
 franky_add_test(test_display_profiles RUNNER display-profiles
   SOURCES "${FRANKY_SRC}/Tests/test_display_profiles.cpp" "${FRANKY_SRC}/Settings/Settings.cpp"
   LIBS ${FRANKY_PLACEBO_LIBS} user32 advapi32)
-franky_add_test(test_direct2d_model RUNNER direct2d-model
+franky_add_test(test_direct2d_model RUNNER direct2d-model SHADERS
   SOURCES "${FRANKY_SRC}/Tests/test_direct2d_model.cpp" "${FRANKY_SRC}/Settings/Settings.cpp"
   LIBS d2d1 dwrite comdlg32 comctl32 ${FRANKY_PLACEBO_LIBS} ole32 oleaut32 user32 gdi32 advapi32)
 franky_add_test(test_d2d_ui NO_RUN
@@ -362,9 +364,9 @@ franky_add_test(test_d2d_ui NO_RUN
 franky_add_test(test_direct2d_page RUNNER direct2d-page GPU TIMEOUT 90
   LIBS ole32 oleaut32 user32 gdi32 comctl32 uuid)
 
-franky_add_test(test_custom_shaders RUNNER custom-shaders
+franky_add_test(test_custom_shaders RUNNER custom-shaders SHADERS
   LIBS advapi32 user32)
-franky_add_test(test_diagnostic_report RUNNER diagnostic-report
+franky_add_test(test_diagnostic_report RUNNER diagnostic-report SHADERS
   LIBS advapi32 user32)
 franky_add_test(test_windows_hdr RUNNER windows-hdr
   LIBS user32 advapi32)

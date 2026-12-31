@@ -1,6 +1,6 @@
 // Runs the black bar detection over generated scenes whose true picture area is
 // known and simulated time, so a long film takes seconds.
-//   test_black_bar_patterns                    all patterns, pass or fail
+//   test_black_bar_patterns                    all patterns, pass or fail; patterns run together
 //   test_black_bar_patterns --video W H MODE   RGBA 1024x576 at 5 fps from stdin,
 //                                              prints every crop change
 //   test_black_bar_patterns --demo RAW SRT     a test video for the player
@@ -17,13 +17,16 @@
 #include <io.h>
 #endif
 
+#include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <thread>
 #include <vector>
 
 constexpr int W{1024}, H{576}, SourceW{3840}, SourceH{2160}, StepMs{200};
@@ -370,14 +373,49 @@ int main(int argc, char** argv)
         return Demo(argv[2], argv[3]);
     }
     const bool verbose{(argc == 2) && !std::strcmp(argv[1], "--verbose")};
-    int failed{0};
-    for (const auto& pattern : Patterns())
+    const std::vector<Pattern> patterns{Patterns()};
+    std::vector<Result> results(patterns.size());
+    if (verbose)
     {
-        if (verbose)
+        for (std::size_t index{0U}; index < patterns.size(); ++index)
         {
-            std::printf("%s\n", pattern.name);
+            std::printf("%s\n", patterns[index].name);
+            results[index] = Run(patterns[index], stdout);
         }
-        Result r{Run(pattern, verbose ? stdout : nullptr)};
+    }
+    else
+    {
+        const unsigned hardware{std::thread::hardware_concurrency()};
+        const std::size_t workers{std::min(patterns.size(), static_cast<std::size_t>(hardware ? hardware : 1U))};
+        std::atomic<std::size_t> next{0U};
+        std::vector<std::thread> threads;
+        threads.reserve(workers);
+        for (std::size_t worker{0U}; worker < workers; ++worker)
+        {
+            threads.emplace_back(
+                [&]
+                {
+                    for (;;)
+                    {
+                        const std::size_t index{next.fetch_add(1U)};
+                        if (index >= patterns.size())
+                        {
+                            return;
+                        }
+                        results[index] = Run(patterns[index], nullptr);
+                    }
+                });
+        }
+        for (std::thread& thread : threads)
+        {
+            thread.join();
+        }
+    }
+    int failed{0};
+    for (std::size_t index{0U}; index < patterns.size(); ++index)
+    {
+        const Pattern& pattern{patterns[index]};
+        const Result& r{results[index]};
         const bool ok{(r.longestLoss <= pattern.lossSeconds) && (r.longestWait <= pattern.cropWithin) &&
                       (r.changes <= r.formats + pattern.extraChanges)};
         failed += !ok;
