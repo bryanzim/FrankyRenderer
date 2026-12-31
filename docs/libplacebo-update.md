@@ -1,15 +1,10 @@
-# libplacebo 7.387.0 with later upstream fixes
+# libplacebo 7.420.0 with the renderer patches
 
 FrankyRenderer builds our libplacebo fork at commit
-`82a60c4fe179f6caccea57c77f7ba137479dfd28`. That tree starts from the official
-**v7.387.0** release (upstream commit
-`275f7dea27924cdd34ab2e6c20e448b6bc4fab65`, released 25 October 2026) plus the fixes
-merged upstream until 2 November 2026, then applies the renderer patches. These include PQ/ICtCp clamping and black-floor
-scaling in the colour conversion, HLG peak scaling, ICC profiles without a positive
-luminance tag and the frame-queue reset. The API remains 387; the next release is
-offered as a pull request by the dependency-update workflow.
-The release adds one Vulkan pipeline-stage synchronization fix to the previously
-used snapshot `1532bf6893f7e6dbe1b1943488180d125a421f6f`. The API remains 387.
+`112a3cffefcf5438746054a5da339db76cf3f50a`. That tree is fork master as of
+30 December 2026. It includes the later upstream API 420 motion-estimation and
+frame-interpolation work plus the renderer patches already carried on the fork.
+The API is 420. The matching DLL is `libplacebo-420.dll`.
 Our renderer-side screenshot correction is retained.
 
 ## Integration
@@ -19,7 +14,9 @@ Our renderer-side screenshot correction is retained.
 - `src/deps/libplacebo-python.lock.json` pins the Meson/glad code-generation tools.
 - `python src/Tools/fetch_dependencies.py` restores the runtime dependencies and builds
   libplacebo locally through `src/Tools/build_libplacebo.py`. A verified cache avoids
-  rebuilding unchanged inputs. The patches already live on the fork. The files in
+  rebuilding unchanged inputs. The renderer patches already live on the fork.
+  `0008-mingw-dxgi-format-names.patch` and `0009-vulkan-test-prototypes.patch`
+  are applied locally. The files in
   `src/deps/patches/libplacebo` are shipped under `licenses/dependencies/libplacebo/patches`.
 - `0001-d3d11-dense-uav-slots.patch` numbers D3D11 UAV slots densely. Upstream reused
   the shader binding index, so a compute pass with many inputs (deinterlacing NV12
@@ -50,8 +47,16 @@ Our renderer-side screenshot correction is retained.
   on Windows. mingw32 `malloc` is only 8-byte aligned, and GCC then stores into
   D3D11 pass objects with `movaps`, which faults. Keep it while Win32 builds use
   that allocator.
-- The matching API-387 headers, DLL and MSVC import definition are used together.
-  Packaged `libplacebo-387.dll` retains the user-facing name `VideoProcessing.dll`.
+- `0008-mingw-dxgi-format-names.patch` names the newer DXGI formats only when the
+  MinGW headers declare them. libplacebo 7.420 lists `A4B4G4R4_UNORM` and the
+  sampler-feedback formats; the pinned MinGW headers still stop at `V408`.
+  This patch is applied locally because it is not yet on the fork.
+- `0009-vulkan-test-prototypes.patch` includes `<vulkan/vulkan.h>` before the
+  internal headers that define `VK_NO_PROTOTYPES`. The Vulkan test then still
+  sees `vkGetInstanceProcAddr` and `vkDestroySurfaceKHR`. This patch is applied
+  locally because it is not yet on the fork.
+- The matching API-420 headers, DLL and MSVC import definition are used together.
+  Packaged `libplacebo-420.dll` retains the user-facing name `VideoProcessing.dll`.
 - Frame-mixing timestamps use the upstream double-precision representation.
 - Dolby Vision reshape pivots use code / 2^BL_bit_depth, matching the new upstream
   mapping. FEL metadata is still rejected without a decoded enhancement layer.

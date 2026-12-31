@@ -17,7 +17,7 @@ RUNTIME_NAMES = {
     "avformat-lav-63.dll": "MediaContainer.dll",
     "avutil-lav-61.dll": "MediaUtil.dll",
     "swresample-lav-7.dll": "AudioResampler.dll",
-    "libplacebo-387.dll": "VideoProcessing.dll",
+    "libplacebo-420.dll": "VideoProcessing.dll",
     "libdovi.dll": "DolbyVision.dll",
     "libz-1.dll": "Compression.dll",
     "libz.dll": "Compression.dll",
@@ -38,7 +38,7 @@ WIN32_IMPORT_ALIASES = {
 }
 OBSOLETE_RUNTIME_NAMES = frozenset(RUNTIME_NAMES) | {
     "franky." + name.lower() for name in RUNTIME_NAMES.values()
-} | {"libplacebo-360.dll", "placeborenderer.ax", "dovi.dll"}
+} | {"libplacebo-360.dll", "libplacebo-387.dll", "placeborenderer.ax", "dovi.dll"}
 # Win32 MinGW DWARF unwinding loads this DLL by name, outside the PE import table.
 MINGW_FRAME_TABLE = re.compile(
     rb"([A-Za-z0-9._+-]+\.dll)\x00__register_frame_info\x00__deregister_frame_info\x00",

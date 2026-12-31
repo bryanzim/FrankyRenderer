@@ -1,4 +1,4 @@
-// LGPL-2.1+ libplacebo v7.387.0 utils/libav_internal.h; two nested struct pointer declarations adapted to C++ auto.
+// LGPL-2.1+ libplacebo v7.420.0 utils/libav_internal.h; two nested struct pointer declarations adapted to C++ auto.
 [[nodiscard]] static bool pl_avdovi_nlq_is_trivial(const AVDOVIRpuDataHeader* header, const AVDOVINLQParams* nlq)
 {
     return (nlq->nlq_offset == 0) && (nlq->vdr_in_max == (1ULL << header->coef_log2_denom)) &&

@@ -120,7 +120,7 @@ def main() -> int:
     parser.add_argument("--out", type=pathlib.Path, required=True)
     options = parser.parse_args()
 
-    placebo = options.msys / "bin" / "libplacebo-387.dll"
+    placebo = options.msys / "bin" / "libplacebo-420.dll"
     if not placebo.is_file():
         raise FileNotFoundError(f"Missing {placebo}")
     require_machine(placebo, options.machine)

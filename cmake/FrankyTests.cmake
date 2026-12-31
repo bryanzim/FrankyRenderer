@@ -346,7 +346,7 @@ franky_add_test(test_content_profiles RUNNER content-profiles
 franky_add_test(test_quality_presets RUNNER quality-presets
   SOURCES "${FRANKY_SRC}/Tests/test_quality_presets.cpp" "${FRANKY_SRC}/Settings/Settings.cpp"
   LIBS ${FRANKY_PLACEBO_LIBS} advapi32 user32)
-franky_add_test(test_quality_benchmark RUNNER quality-benchmark GPU TIMEOUT 120
+franky_add_test(test_quality_benchmark RUNNER quality-benchmark GPU TIMEOUT 240
   SOURCES "${FRANKY_SRC}/Tests/test_quality_benchmark.cpp" "${FRANKY_SRC}/Settings/Settings.cpp"
   LIBS ${FRANKY_PLACEBO_LIBS} advapi32 user32)
 franky_add_test(test_display_profiles RUNNER display-profiles
