@@ -409,33 +409,32 @@ int main()
         // a letterboxed film is no subtitle, the top bar is still cropped.
         // Text inside a bar (not touching the edge) is still protected.
         constexpr int width{720}, height{480};
-        const auto picture{[&](const int dataRows, const bool text)
-                           {
-                               std::vector<std::uint8_t> pixels(static_cast<std::size_t>(width) * height * 4U, 0U);
-                               for (int y{0}; y < height; ++y)
-                               {
-                                   for (int x{0}; x < width; ++x)
-                                   {
-                                       std::uint8_t* const p{&pixels[(static_cast<std::size_t>(y) * width + x) * 4U]};
-                                       p[3U] = 255U;
-                                       if ((y >= 60) && (y < height - 60))
-                                       {
-                                           p[0U] = p[1U] = p[2U] =
-                                               static_cast<std::uint8_t>(80U + (x * 7U + y * 3U) % 120U);
-                                       }
-                                       if (y < dataRows)
-                                       {
-                                           p[0U] = p[1U] = p[2U] = (x / 13U) % 2U ? 180U : 16U;
-                                       }
-                                       if (text && (y >= height - 40) && (y < height - 30) && (x >= 200) &&
-                                           (x < 520) && (x % 6 < 4))
-                                       {
-                                           p[0U] = p[1U] = p[2U] = 230U;
-                                       }
-                                   }
-                               }
-                               return pixels;
-                           }};
+        const auto picture{
+            [&](const int dataRows, const bool text)
+            {
+                std::vector<std::uint8_t> pixels(static_cast<std::size_t>(width) * height * 4U, 0U);
+                for (int y{0}; y < height; ++y)
+                {
+                    for (int x{0}; x < width; ++x)
+                    {
+                        std::uint8_t* const p{&pixels[(static_cast<std::size_t>(y) * width + x) * 4U]};
+                        p[3U] = 255U;
+                        if ((y >= 60) && (y < height - 60))
+                        {
+                            p[0U] = p[1U] = p[2U] = static_cast<std::uint8_t>(80U + (x * 7U + y * 3U) % 120U);
+                        }
+                        if (y < dataRows)
+                        {
+                            p[0U] = p[1U] = p[2U] = (x / 13U) % 2U ? 180U : 16U;
+                        }
+                        if (text && (y >= height - 40) && (y < height - 30) && (x >= 200) && (x < 520) && (x % 6 < 4))
+                        {
+                            p[0U] = p[1U] = p[2U] = 230U;
+                        }
+                    }
+                }
+                return pixels;
+            }};
         BlackBarSettings settings;
         settings.enabled = TRUE;
         settings.keepSubtitles = TRUE;

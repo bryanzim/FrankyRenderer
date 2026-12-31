@@ -67,13 +67,13 @@ int main()
     auto parsed{ParseVideoInfo2(sd, Nv12())};
     Require((parsed.frame.color.primaries == PL_COLOR_PRIM_BT_601_525) &&
                 (parsed.frame.matrix == PL_COLOR_SYSTEM_BT_601) &&
-                (parsed.frame.color.transfer == PL_COLOR_TRC_BT_1886) &&
-                (parsed.frame.levels != PL_COLOR_LEVELS_FULL),
+                (parsed.frame.color.transfer == PL_COLOR_TRC_BT_1886) && (parsed.frame.levels != PL_COLOR_LEVELS_FULL),
             "480-line YUV defaults to BT.601 limited");
 
     auto pal{Nv12Info(64, 576)};
     parsed = ParseVideoInfo2(pal, Nv12());
-    Require((parsed.frame.color.primaries == PL_COLOR_PRIM_BT_601_625) && (parsed.frame.matrix == PL_COLOR_SYSTEM_BT_601),
+    Require((parsed.frame.color.primaries == PL_COLOR_PRIM_BT_601_625) &&
+                (parsed.frame.matrix == PL_COLOR_SYSTEM_BT_601),
             "576-line YUV defaults to BT.601 625");
 
     auto hd{Nv12Info(64, 720)};
@@ -103,8 +103,8 @@ int main()
     tagged.dwControlFlags = AMCONTROL_COLORINFO_PRESENT | color.value;
     parsed = ParseVideoInfo2(tagged, Nv12());
     Require((parsed.frame.color.primaries == PL_COLOR_PRIM_BT_2020) &&
-                (parsed.frame.color.transfer == PL_COLOR_TRC_PQ) && (parsed.frame.matrix == PL_COLOR_SYSTEM_BT_2020_NC) &&
-                (parsed.frame.levels == PL_COLOR_LEVELS_FULL),
+                (parsed.frame.color.transfer == PL_COLOR_TRC_PQ) &&
+                (parsed.frame.matrix == PL_COLOR_SYSTEM_BT_2020_NC) && (parsed.frame.levels == PL_COLOR_LEVELS_FULL),
             "BT.2020 PQ full range");
 
     color = {};
@@ -114,8 +114,9 @@ int main()
     tagged = Nv12Info(64, 480);
     tagged.dwControlFlags = AMCONTROL_COLORINFO_PRESENT | color.value;
     parsed = ParseVideoInfo2(tagged, Nv12());
-    Require((parsed.frame.color.primaries == PL_COLOR_PRIM_BT_709) && (parsed.frame.color.transfer == PL_COLOR_TRC_HLG) &&
-                (parsed.frame.matrix == PL_COLOR_SYSTEM_BT_709) && (parsed.frame.levels != PL_COLOR_LEVELS_FULL),
+    Require((parsed.frame.color.primaries == PL_COLOR_PRIM_BT_709) &&
+                (parsed.frame.color.transfer == PL_COLOR_TRC_HLG) && (parsed.frame.matrix == PL_COLOR_SYSTEM_BT_709) &&
+                (parsed.frame.levels != PL_COLOR_LEVELS_FULL),
             "tagged BT.709 HLG overrides the 480-line default");
 
     color = {};
@@ -126,7 +127,8 @@ int main()
     tagged.dwControlFlags = AMCONTROL_COLORINFO_PRESENT | color.value;
     parsed = ParseVideoInfo2(tagged, Nv12());
     Require((parsed.frame.color.primaries == PL_COLOR_PRIM_BT_601_625) &&
-                (parsed.frame.color.transfer == PL_COLOR_TRC_GAMMA22) && (parsed.frame.matrix == PL_COLOR_SYSTEM_BT_601),
+                (parsed.frame.color.transfer == PL_COLOR_TRC_GAMMA22) &&
+                (parsed.frame.matrix == PL_COLOR_SYSTEM_BT_601),
             "BT.601 625 gamma 2.2");
 
     color = {};
@@ -142,7 +144,8 @@ int main()
     tagged = Nv12Info(64, 720);
     tagged.dwControlFlags = AMCONTROL_COLORINFO_PRESENT | color.value;
     parsed = ParseVideoInfo2(tagged, Nv12());
-    Require((parsed.frame.color.primaries == PL_COLOR_PRIM_DCI_P3) && (parsed.frame.color.transfer == PL_COLOR_TRC_SRGB),
+    Require((parsed.frame.color.primaries == PL_COLOR_PRIM_DCI_P3) &&
+                (parsed.frame.color.transfer == PL_COLOR_TRC_SRGB),
             "DCI-P3 sRGB");
 
     color = {};

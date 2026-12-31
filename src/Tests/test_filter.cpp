@@ -448,7 +448,8 @@ class FakeSubProvider final : public ISubRenderProvider
     }
 
     STDMETHODIMP
-    RequestFrame(const REFERENCE_TIME start, const REFERENCE_TIME stop, const LPVOID context) noexcept override try
+    RequestFrame(const REFERENCE_TIME start, const REFERENCE_TIME stop, const LPVOID context) noexcept override
+    try
     {
         ++requests;
         RECT video{};
@@ -2148,15 +2149,16 @@ int wmain(int argc, wchar_t** argv)
                            }};
         const auto before{profileRow()};
         ::PostMessageW(video, WM_KEYDOWN, VK_F7, 1);
-        auto chosen{waitRow([](const std::wstring& row) { return row.find(L"Anime (shortcut)") != std::wstring::npos; })};
+        auto chosen{
+            waitRow([](const std::wstring& row) { return row.find(L"Anime (shortcut)") != std::wstring::npos; })};
         ::PostMessageW(video, WM_KEYDOWN, VK_F7, 1);
         auto back{waitRow([](const std::wstring& row) { return row.find(L"Anime") == std::wstring::npos; })};
         // Main's key: Main for this file, pressed again automatic.
         Check(Shortcuts::Assign(Shortcuts::Action::MainProfile, VK_F8) < 0 ? S_OK : E_FAIL, "Main's own key");
         pump(1100);
         ::PostMessageW(video, WM_KEYDOWN, VK_F8, 1);
-        const auto mainRow{waitRow(
-            [](const std::wstring& row) { return row.find(L"Main (shortcut)") != std::wstring::npos; })};
+        const auto mainRow{
+            waitRow([](const std::wstring& row) { return row.find(L"Main (shortcut)") != std::wstring::npos; })};
         ::PostMessageW(video, WM_KEYDOWN, VK_F8, 1);
         auto automatic{waitRow([](const std::wstring& row) { return row.find(L"(shortcut)") == std::wstring::npos; })};
         const bool ok{
@@ -2287,14 +2289,16 @@ int wmain(int argc, wchar_t** argv)
         expect(stored() == "none", "revert profile", stored());
         reply = ask("profile");
         channelStatus = ask("status");
-        expect((reply == "ok") && has(channelStatus, "profile=Main\n") && has(channelStatus, "profileChoice=automatic\n"),
+        expect((reply == "ok") && has(channelStatus, "profile=Main\n") &&
+                   has(channelStatus, "profileChoice=automatic\n"),
                "automatic",
                channelStatus);
         // The profiles a remote app can offer, and the shortcut actions.
         auto profileList{ask("profiles")};
         expect(profileList == "profile=Main\nprofile=Anime\n", "profiles", profileList);
         profileList = ask("shortcut");
-        expect(has(profileList, "shortcut=Statistics\n") && has(profileList, "shortcut=ResetStatistics\n"), "shortcuts",
+        expect(has(profileList, "shortcut=Statistics\n") && has(profileList, "shortcut=ResetStatistics\n"),
+               "shortcuts",
                profileList);
         expect(ask("shortcut Nothing") == "error unknown shortcut", "unknown shortcut", controlReply);
         reply = ask("shortcut statistics");

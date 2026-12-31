@@ -1693,12 +1693,12 @@ int wmain(int argc, wchar_t** argv)
                 FILE* out{nullptr};
                 if (!fopen_s(&out, step.name.c_str(), "wb") && out)
                 {
-                    BITMAPFILEHEADER headerFile{0x4D42U,
-                                                static_cast<DWORD>(sizeof(BITMAPFILEHEADER) + sizeof(info) +
-                                                                   pixels.size()),
-                                                0U,
-                                                0U,
-                                                static_cast<DWORD>(sizeof(BITMAPFILEHEADER) + sizeof(info))};
+                    BITMAPFILEHEADER headerFile{
+                        0x4D42U,
+                        static_cast<DWORD>(sizeof(BITMAPFILEHEADER) + sizeof(info) + pixels.size()),
+                        0U,
+                        0U,
+                        static_cast<DWORD>(sizeof(BITMAPFILEHEADER) + sizeof(info))};
                     std::fwrite(&headerFile, sizeof(headerFile), 1U, out);
                     std::fwrite(&info, sizeof(info), 1U, out);
                     std::fwrite(pixels.data(), 1U, pixels.size(), out);

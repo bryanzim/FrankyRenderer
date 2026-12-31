@@ -465,10 +465,10 @@ int main()
         {
             for (int x{0}; x < 1280; ++x)
             {
-                data[static_cast<std::size_t>(y) * 1280U + x] =
-                    (y < 36) || (y >= 684)                                     ? 16U
-                    : ((y >= 358) && (y < 362)) || ((x >= 638) && (x < 642)) ? 235U
-                                                                                 : 110U;
+                data[static_cast<std::size_t>(y) * 1280U + x] = (y < 36) || (y >= 684) ? 16U
+                                                                : ((y >= 358) && (y < 362)) || ((x >= 638) && (x < 642))
+                                                                    ? 235U
+                                                                    : 110U;
             }
         }
         std::vector<int> column(c.windowH), row(c.windowW);
