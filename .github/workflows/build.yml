@@ -20,6 +20,10 @@ jobs:
   windows:
     runs-on: windows-2022
     timeout-minutes: 120
+    env:
+      # proc-macro2 ships rust-toolchain.toml requesting rust-src. Pinning the
+      # toolchain stops parallel rustc jobs from auto-installing that component.
+      RUSTUP_TOOLCHAIN: stable
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Download prepared stable candidate
@@ -52,6 +56,7 @@ jobs:
           Add-Content -Path $env:GITHUB_PATH -Value $cargoBin
           rustup toolchain install stable --profile minimal
           rustup default stable
+          rustup set auto-install disable
           rustup target add x86_64-pc-windows-gnu
           cargo install cargo-c --locked
       - name: Install build helpers
