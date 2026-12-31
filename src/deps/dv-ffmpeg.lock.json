@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/bryanzim/FFmpeg",
-  "commit": "3c8122a88a40039071c639e45ea604e7bd87a72d",
+  "commit": "45e1cddaad326e617f2e158439636127e438de12",
   "use": "Enhancement-layer decoding and local file reading only; no replacement DirectShow decoder",
   "license": "LGPL-2.1-or-later",
   "libraries": [

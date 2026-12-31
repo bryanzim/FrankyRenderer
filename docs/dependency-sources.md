@@ -2,19 +2,19 @@
 
 libplacebo is built from our fork. FFmpeg, LAV Filters and MPC Video Renderer also come from our forks. The remaining runtime libraries are built from the latest tagged GitHub sources. The MinGW compiler runtime stays on hash-verified MSYS2 packages. The local recipes are `src/Tools/build_libplacebo.py` and `src/Tools/build_runtime.py`, with source, compiler and Python tool locks under `src/deps/`. Download links are provided below; the [machine-readable manifest](dependency-sources.json) records the same URLs, sizes and SHA-256 checksums. The [runtime names](runtime-names.md) document the DLL names used in the installation package.
 
-- [libplacebo 7.420.0 with our patches, commit 481be918add2](https://codeload.github.com/bryanzim/libplacebo/tar.gz/481be918add2ea2c92088186a29a60338ad28a4f)
+- [libplacebo 7.420.0 with our patches, commit 17b3c33b0cef](https://codeload.github.com/bryanzim/libplacebo/tar.gz/17b3c33b0cefbb172aa24aee1787b7e93a2e90f1)
 
-  SHA-256: `be568a471b1e206b498abef218e455399c10e7186e4633d0f7af8e441255ea4e`
+  SHA-256: `faf5e268c1505b40276b545b646e20b65d2cdb6b843e62d01ac1d150aee7c628`
 
-- [FrankyRenderer FFmpeg, commit 3c8122a88a40](https://github.com/bryanzim/FFmpeg/tree/3c8122a88a40039071c639e45ea604e7bd87a72d)
+- [FrankyRenderer FFmpeg, commit 45e1cddaad32](https://github.com/bryanzim/FFmpeg/tree/45e1cddaad326e617f2e158439636127e438de12)
 
   Used internally for local-file enhancement-layer reading/decoding, without replacing the player's DirectShow decoder. The exact configure options are in [dv-ffmpeg.lock.json](../src/deps/dv-ffmpeg.lock.json); the package includes their original FFmpeg license files under `licenses/ffmpeg`. [Build setup](../src/DolbyVision/BUILD.md) verifies the source revision before generating MSVC import libraries.
 
-- [LAV Filters, commit 03b6e5131c65](https://github.com/bryanzim/LAVFilters/tree/03b6e5131c651a5b1225c4ba7bcafab32579c3b2)
+- [LAV Filters, commit f7711bc66fc2](https://github.com/bryanzim/LAVFilters/tree/f7711bc66fc2c9d445621664b4550d3cb63bef94)
 
   Built only for local playback checks. Not packaged.
 
-- [MPC Video Renderer, commit b74b4be2e6a3](https://github.com/bryanzim/VideoRenderer/tree/b74b4be2e6a3452412399ee14b5e2a27d779c53e)
+- [MPC Video Renderer, commit 0c67f7556753](https://github.com/bryanzim/VideoRenderer/tree/0c67f755675355c9528f9862d70e482ffd5316c9)
 
   Built only as the comparison reference. Not packaged.
 

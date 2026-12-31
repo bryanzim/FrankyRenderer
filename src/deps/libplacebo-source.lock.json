@@ -3,9 +3,9 @@
   "api": 420,
   "repository": "https://github.com/bryanzim/libplacebo",
   "branch": "master",
-  "commit": "481be918add2ea2c92088186a29a60338ad28a4f",
-  "url": "https://codeload.github.com/bryanzim/libplacebo/tar.gz/481be918add2ea2c92088186a29a60338ad28a4f",
-  "sha256": "be568a471b1e206b498abef218e455399c10e7186e4633d0f7af8e441255ea4e",
+  "commit": "17b3c33b0cefbb172aa24aee1787b7e93a2e90f1",
+  "url": "https://codeload.github.com/bryanzim/libplacebo/tar.gz/17b3c33b0cefbb172aa24aee1787b7e93a2e90f1",
+  "sha256": "faf5e268c1505b40276b545b646e20b65d2cdb6b843e62d01ac1d150aee7c628",
   "patches_applied": true,
   "local_patches": []
 }
