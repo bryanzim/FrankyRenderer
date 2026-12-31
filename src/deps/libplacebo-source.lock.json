@@ -3,12 +3,9 @@
   "api": 420,
   "repository": "https://github.com/bryanzim/libplacebo",
   "branch": "master",
-  "commit": "112a3cffefcf5438746054a5da339db76cf3f50a",
-  "url": "https://codeload.github.com/bryanzim/libplacebo/tar.gz/112a3cffefcf5438746054a5da339db76cf3f50a",
-  "sha256": "dc61237cb27fbd0a77ff2abcdbfdc27add7d25f1c4b46898f4bb7f243fee9809",
+  "commit": "481be918add2ea2c92088186a29a60338ad28a4f",
+  "url": "https://codeload.github.com/bryanzim/libplacebo/tar.gz/481be918add2ea2c92088186a29a60338ad28a4f",
+  "sha256": "be568a471b1e206b498abef218e455399c10e7186e4633d0f7af8e441255ea4e",
   "patches_applied": true,
-  "local_patches": [
-    "0008-mingw-dxgi-format-names.patch",
-    "0009-vulkan-test-prototypes.patch"
-  ]
+  "local_patches": []
 }
