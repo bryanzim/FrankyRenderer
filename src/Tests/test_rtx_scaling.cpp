@@ -1,87 +1,188 @@
+#ifndef NOMINMAX
 #define NOMINMAX
-#include "Renderer/RtxScaling.h"
-#include <libplacebo/shaders/custom.h>
-#include <libplacebo/cache.h>
-#include <cstdio>
-#include <vector>
-#include <stdexcept>
+#endif
 
-static void Require(bool ok, const char* message)
+#include "Renderer/RtxScaling.h"
+
+#ifdef _WIN32
+#include <Windows.h>
+#include <dxgi1_6.h>
+#include <wrl/client.h>
+#endif
+
+#include <libplacebo/cache.h>
+#include <libplacebo/shaders/custom.h>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <stdexcept>
+#include <vector>
+
+static void Require(const bool ok, const char* const message)
 {
     if (!ok)
+    {
         throw std::runtime_error(message);
+    }
+}
+
+// Hybrid laptops put the integrated GPU first. RTX Video needs the NVIDIA adapter.
+[[nodiscard]] static bool NvidiaAdapter(LUID& luid)
+{
+    Microsoft::WRL::ComPtr<IDXGIFactory1> factory;
+    if (FAILED(::CreateDXGIFactory1(IID_PPV_ARGS(&factory))))
+    {
+        return false;
+    }
+    for (UINT index{0U};; ++index)
+    {
+        Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
+        if (factory->EnumAdapters1(index, &adapter) == DXGI_ERROR_NOT_FOUND)
+        {
+            break;
+        }
+        DXGI_ADAPTER_DESC1 desc{};
+        if (SUCCEEDED(adapter->GetDesc1(&desc)) && ((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) == 0U) &&
+            (desc.VendorId == 0x10deU))
+        {
+            luid = desc.AdapterLuid;
+            return true;
+        }
+    }
+    return false;
+}
+
+// RTX Video HDR needs Windows HDR on the panel. Hybrid laptops often drive
+// that panel from the integrated GPU, so every adapter output is checked.
+[[nodiscard]] static bool WindowsHdrOn()
+{
+    Microsoft::WRL::ComPtr<IDXGIFactory1> factory;
+    if (FAILED(::CreateDXGIFactory1(IID_PPV_ARGS(&factory))))
+    {
+        return false;
+    }
+    for (UINT adapterIndex{0U};; ++adapterIndex)
+    {
+        Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
+        if (factory->EnumAdapters1(adapterIndex, &adapter) == DXGI_ERROR_NOT_FOUND)
+        {
+            break;
+        }
+        for (UINT outputIndex{0U};; ++outputIndex)
+        {
+            Microsoft::WRL::ComPtr<IDXGIOutput> output;
+            if (adapter->EnumOutputs(outputIndex, &output) == DXGI_ERROR_NOT_FOUND)
+            {
+                break;
+            }
+            Microsoft::WRL::ComPtr<IDXGIOutput6> output6;
+            DXGI_OUTPUT_DESC1 desc{};
+            if (SUCCEEDED(output.As(&output6)) && SUCCEEDED(output6->GetDesc1(&desc)) &&
+                (desc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 int main()
 {
     try
     {
-        auto params = pl_d3d11_default_params;
-        auto d3d = pl_d3d11_create(nullptr, &params);
+        LUID nvidia{};
+        if (!NvidiaAdapter(nvidia))
+        {
+            std::puts("PASS no RTX card");
+            return 0;
+        }
+        auto params{pl_d3d11_default_params};
+        params.adapter_luid = nvidia;
+        auto d3d{pl_d3d11_create(nullptr, &params)};
         Require(d3d != nullptr, "D3D11 GPU");
         Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
         d3d->device->GetImmediateContext(&context);
+        const bool windowsHdr{WindowsHdrOn()};
+        if (!windowsHdr)
+        {
+            std::puts("SKIP RTX Video HDR needs Windows HDR on");
+        }
         {
             RtxScaling scaling;
-            for (int mode : {0, 1, 2, 3})
+            for (const int mode : {0, 1, 2, 3})
             {
-                const bool hdr = mode == 1;
-                const bool tenBit = mode == 1 || mode == 2;
-                constexpr int w = 960, h = 540;
-                std::vector<float> pixels(w * h * 4);
-                for (int y = 0; y < h; ++y)
-                    for (int x = 0; x < w; ++x)
+                const bool hdr{mode == 1};
+                const bool tenBit{(mode == 1) || (mode == 2)};
+                constexpr int w{960}, h{540};
+                std::vector<float> pixels(w * h * 4U);
+                for (int y{0}; y < h; ++y)
+                {
+                    for (int x{0}; x < w; ++x)
                     {
-                        const float nits[] = {100, 1000, 4000};
-                        const float value = hdr ? pl_hdr_rescale(PL_HDR_NITS, PL_HDR_PQ, nits[std::min(2, x / (w / 3))])
-                                                : .3f + .15f * std::sin(x * .6f) + .1f * std::cos(y * .7f);
-                        auto p = &pixels[(y * w + x) * 4];
+                        const std::array<float, 3U> nits{100, 1000, 4000};
+                        const float value{hdr ? pl_hdr_rescale(PL_HDR_NITS, PL_HDR_PQ, nits[std::min(2U, x / (w / 3U))])
+                                              : .3f + .15f * std::sin(x * .6f) + .1f * std::cos(y * .7f)};
+                        const auto p{&pixels[(y * w + x) * 4U]};
                         p[0] = value;
-                        p[1] = hdr ? pl_hdr_rescale(PL_HDR_NITS, PL_HDR_PQ, nits[(std::min(2, x / (w / 3)) + 1) % 3])
-                                   : value * .8f;
-                        p[2] = hdr ? pl_hdr_rescale(PL_HDR_NITS, PL_HDR_PQ, nits[(std::min(2, x / (w / 3)) + 2) % 3])
-                                   : value * .6f;
+                        p[1U] =
+                            hdr ? pl_hdr_rescale(PL_HDR_NITS, PL_HDR_PQ, nits[(std::min(2U, x / (w / 3U)) + 1U) % 3U])
+                                : value * .8f;
+                        p[2U] =
+                            hdr ? pl_hdr_rescale(PL_HDR_NITS, PL_HDR_PQ, nits[(std::min(2U, x / (w / 3U)) + 2U) % 3U])
+                                : value * .6f;
                         p[3] = 1;
                     }
-                pl_tex_params texture = {};
+                }
+                pl_tex_params texture{};
                 texture.w = w;
                 texture.h = h;
                 texture.sampleable = true;
                 texture.format = pl_find_fmt(d3d->gpu, PL_FMT_FLOAT, 4, 32, 0, PL_FMT_CAP_SAMPLEABLE);
                 texture.initial_data = pixels.data();
-                auto input = pl_tex_create(d3d->gpu, &texture);
+                auto input{pl_tex_create(d3d->gpu, &texture)};
                 Require(input != nullptr, "source GPU texture");
-                pl_frame source = {};
+                pl_frame source{};
                 source.num_planes = 1;
                 source.planes[0].texture = input;
                 source.planes[0].components = 3;
-                for (int i = 0; i < 4; ++i)
+                for (int i{0}; i < 4; ++i)
+                {
                     source.planes[0].component_mapping[i] = i < 3 ? i : -1;
-                source.crop = {0, 0, float(w), float(h)};
+                }
+                source.crop = {0U, 0U, static_cast<float>(w), static_cast<float>(h)};
                 source.repr = pl_color_repr_rgb;
                 source.repr.bits.sample_depth = source.repr.bits.color_depth = tenBit ? 10 : 8;
                 source.color = hdr ? pl_color_space_hdr10 : pl_color_space_srgb;
                 if (mode >= 2)
+                {
                     source.color.primaries = PL_COLOR_PRIM_BT_601_625;
+                }
                 if (hdr)
                 {
                     source.color.hdr.max_luma = 4000;
                     source.color.hdr.max_cll = 1000;
                     source.color.hdr.max_fall = 200;
                 }
-                const auto before = scaling.Evaluations();
-                auto processed = scaling.Get(d3d, context.Get(), source, 123, 1920, 1080, pl_render_default_params);
+                const auto before{scaling.Evaluations()};
+                auto processed{scaling.Get(d3d, context.Get(), source, 123, 1920, 1080, pl_render_default_params)};
                 if (hdr)
+                {
                     Require(scaling.Detail().find(L"prepared") != std::wstring::npos,
                             "prepared HDR picture goes to the driver as P010");
+                }
                 if (!processed)
-                    wprintf(L"RTX status: %ls\n", scaling.Status().c_str());
-                Require(bool(processed), "libplacebo to RTX to libplacebo conversion");
-                Require(processed->image.color.primaries == source.color.primaries &&
-                            processed->image.color.transfer == source.color.transfer &&
-                            processed->image.color.hdr.max_cll == source.color.hdr.max_cll,
+                {
+                    std::wprintf(L"RTX status: %ls\n", scaling.Status().c_str());
+                }
+                Require(static_cast<bool>(processed), "libplacebo to RTX to libplacebo conversion");
+                Require((processed->image.color.primaries == source.color.primaries) &&
+                            (processed->image.color.transfer == source.color.transfer) &&
+                            (processed->image.color.hdr.max_cll == source.color.hdr.max_cll),
                         "HDR transfer and metadata preserved");
-                Require(processed->image.field == PL_FIELD_NONE && processed->image.repr.sys == PL_COLOR_SYSTEM_RGB,
+                Require((processed->image.field == PL_FIELD_NONE) && (processed->image.repr.sys == PL_COLOR_SYSTEM_RGB),
                         "processed frame is RGB without a second deinterlace");
                 D3D11_TEXTURE2D_DESC actual;
                 processed->pixels->GetDesc(&actual);
@@ -97,77 +198,96 @@ int main()
                     context->CopyResource(readback.Get(), processed->pixels.Get());
                     D3D11_MAPPED_SUBRESOURCE mapped;
                     Require(SUCCEEDED(context->Map(readback.Get(), 0, D3D11_MAP_READ, 0, &mapped)), "HDR readback map");
-                    const auto row =
-                        reinterpret_cast<const UINT*>(static_cast<const BYTE*>(mapped.pData) + 540 * mapped.RowPitch);
-                    const float expected[] = {100, 1000, 4000};
-                    bool preserved = true;
-                    for (int band = 0; band < 3; ++band)
-                        for (int channel = 0; channel < 3; ++channel)
+                    const auto row{
+                        reinterpret_cast<const UINT*>(static_cast<const BYTE*>(mapped.pData) + 540U * mapped.RowPitch)};
+                    const std::array<float, 3U> expected{100, 1000, 4000};
+                    bool preserved{true};
+                    for (int band{0}; band < 3; ++band)
+                    {
+                        for (int channel{0}; channel < 3; ++channel)
                         {
-                            const float target = expected[(band + channel) % 3];
-                            const float code = float((row[320 + band * 640] >> (channel * 10)) & 1023) / 1023.f;
-                            const float nits = pl_hdr_rescale(PL_HDR_PQ, PL_HDR_NITS, code);
-                            printf("RTX HDR channel %d target %.0f nits -> %.1f nits\n", channel, target, nits);
+                            const float target{expected[static_cast<std::size_t>((band + channel) % 3)]};
+                            const float code{static_cast<float>((row[320U + band * 640U] >> (channel * 10U)) & 1023U) /
+                                             1023.f};
+                            const float nits{pl_hdr_rescale(PL_HDR_PQ, PL_HDR_NITS, code)};
+                            std::printf("RTX HDR channel %d target %.0f nits -> %.1f nits\n", channel, target, nits);
                             preserved &= std::abs(nits - target) < target * .06f;
                         }
+                    }
                     context->Unmap(readback.Get(), 0);
                     Require(preserved, "HDR PQ luminance survives RTX without SDR conversion");
                 }
-                for (int tick = 0; tick < 144; ++tick)
+                for (int tick{0}; tick < 144; ++tick)
                 {
-                    auto again = scaling.Get(d3d, context.Get(), source, 123, 1920, 1080, pl_render_default_params);
+                    const auto again{
+                        scaling.Get(d3d, context.Get(), source, 123, 1920, 1080, pl_render_default_params)};
                     Require(again == processed, "repeated refresh reuses processed video image");
                 }
                 Require(scaling.Evaluations() == before + 1, "144 refreshes cause one RTX evaluation");
-                Require(source.crop.x0 == 0 && source.crop.x1 == w, "source geometry unchanged");
-                auto changed = scaling.Get(d3d, context.Get(), source, 124, 1920, 1080, pl_render_default_params);
-                Require(bool(changed) && scaling.Evaluations() == before + 2, "new video frame is evaluated");
+                Require((source.crop.x0 == 0) && (source.crop.x1 == w), "source geometry unchanged");
+                auto changed{scaling.Get(d3d, context.Get(), source, 124, 1920, 1080, pl_render_default_params)};
+                Require(static_cast<bool>(changed) && (scaling.Evaluations() == before + 2),
+                        "new video frame is evaluated");
                 {
                     // 40 more video frames: the 16-frame cache recycles its
                     // output textures instead of creating one per frame.
-                    const auto created = scaling.TexturesCreated();
-                    for (uint64_t frame = 200; frame < 240; ++frame)
-                        Require(
-                            bool(scaling.Get(d3d, context.Get(), source, frame, 1920, 1080, pl_render_default_params)),
-                            "long run of video frames");
+                    const auto created{scaling.TexturesCreated()};
+                    for (std::uint64_t frame{200U}; frame < 240U; ++frame)
+                    {
+                        Require(static_cast<bool>(scaling.Get(
+                                    d3d, context.Get(), source, frame, 1920U, 1080U, pl_render_default_params)),
+                                "long run of video frames");
+                    }
                     Require(scaling.TexturesCreated() - created <= 16, "output textures are reused");
-                    printf("RTX output textures created for 40 frames: %llu\n",
-                           (unsigned long long)(scaling.TexturesCreated() - created));
+                    std::printf("RTX output textures created for 40 frames: %llu\n",
+                                static_cast<unsigned long long>((scaling.TexturesCreated() - created)));
                 }
                 {
                     // Black bars move the crop and the zoom changes the picture
                     // size: the driver's processor and cache stay, the frame is
                     // evaluated once more and keeps its number.
-                    const pl_rect2df whole = source.crop;
-                    const auto params = pl_render_default_params;
-                    auto older = scaling.Get(
-                        d3d, context.Get(), source, 299, 1920, 1080, params, true, false, &whole, 1920, 1080);
-                    auto first = scaling.Get(
-                        d3d, context.Get(), source, 300, 1920, 1080, params, true, false, &whole, 1920, 1080);
-                    Require(older && first && first->index > older->index, "frames get rising numbers");
-                    const auto evaluated = scaling.Evaluations();
-                    const auto textures = scaling.TexturesCreated();
-                    pl_frame cropped = source;
-                    cropped.crop = {0, 8, float(w), float(h) - 8};
-                    auto moved = scaling.Get(
-                        d3d, context.Get(), cropped, 300, 1920, 1048, params, true, false, &whole, 1920, 1080);
-                    Require(moved && scaling.Evaluations() == evaluated + 1 && moved->index == first->index,
+                    pl_rect2df whole{source.crop};
+                    const auto renderParams{pl_render_default_params};
+                    const auto older{scaling.Get(
+                        d3d, context.Get(), source, 299, 1920, 1080, renderParams, true, false, &whole, 1920, 1080)};
+                    auto first{scaling.Get(
+                        d3d, context.Get(), source, 300, 1920, 1080, renderParams, true, false, &whole, 1920, 1080)};
+                    Require(older && first && (first->index > older->index), "frames get rising numbers");
+                    const auto evaluated{scaling.Evaluations()};
+                    const auto textures{scaling.TexturesCreated()};
+                    pl_frame cropped{source};
+                    cropped.crop = {0U, 8U, static_cast<float>(w), static_cast<float>(h) - 8U};
+                    const auto moved{scaling.Get(
+                        d3d, context.Get(), cropped, 300, 1920, 1048, renderParams, true, false, &whole, 1920, 1080)};
+                    Require(moved && (scaling.Evaluations() == evaluated + 1) && (moved->index == first->index),
                             "a new crop evaluates the frame once and keeps its number");
-                    Require(moved->image.crop.x1 == 1920 && moved->image.crop.y1 == 1048, "picture of the new size");
+                    Require((moved->image.crop.x1 == 1920) && (moved->image.crop.y1 == 1048),
+                            "picture of the new size");
                     Require(scaling.TexturesCreated() - textures <= 1, "a new crop needs one texture of the new size");
-                    Require(scaling.Get(
-                                d3d, context.Get(), source, 299, 1920, 1080, params, true, false, &whole, 1920, 1080) ==
-                                    older &&
-                                scaling.Evaluations() == evaluated + 1,
-                            "a new crop keeps the driver's processor and the other cached frames");
-                    auto next = scaling.Get(
-                        d3d, context.Get(), cropped, 301, 1920, 1048, params, true, false, &whole, 1920, 1080);
-                    Require(next && next->index > moved->index, "the next frame gets the next number");
+                    Require(
+                        (scaling.Get(d3d,
+                                     context.Get(),
+                                     source,
+                                     299,
+                                     1920,
+                                     1080,
+                                     renderParams,
+                                     true,
+                                     false,
+                                     &whole,
+                                     1920,
+                                     1080) == older) &&
+                            (scaling.Evaluations() == evaluated + 1),
+                        "a new crop keeps the driver's processor and the other cached frames");
+                    const auto next{scaling.Get(
+                        d3d, context.Get(), cropped, 301, 1920, 1048, renderParams, true, false, &whole, 1920, 1080)};
+                    Require(next && (next->index > moved->index), "the next frame gets the next number");
                 }
-                Require(!scaling.Get(d3d, context.Get(), source, 124, w, h, pl_render_default_params),
+                Require(!scaling.Get(d3d, context.Get(), source, 124U, w, h, pl_render_default_params),
                         "native-size output bypasses RTX");
                 source.crop = {3, 5, 952, 532};
-                Require(bool(scaling.Get(d3d, context.Get(), source, 125, 1920, 1080, pl_render_default_params)),
+                Require(static_cast<bool>(
+                            scaling.Get(d3d, context.Get(), source, 125, 1920, 1080, pl_render_default_params)),
                         "odd cropped dimensions and P010 padding");
                 source.color.transfer = PL_COLOR_TRC_HLG;
                 Require(!scaling.Get(d3d, context.Get(), source, 126, 1920, 1080, pl_render_default_params),
@@ -177,57 +297,65 @@ int main()
                 scaling.Invalidate();
                 pl_tex_destroy(d3d->gpu, &input);
             }
+            if (windowsHdr)
             {
                 // RTX Video HDR: an SDR source leaves the driver as HDR10, at
                 // the source size alone or upscaled together with VSR.
-                constexpr int w = 960, h = 540;
-                std::vector<float> pixels(w * h * 4);
-                for (int y = 0; y < h; ++y)
-                    for (int x = 0; x < w; ++x)
+                constexpr int w{960}, h{540};
+                std::vector<float> pixels(w * h * 4U);
+                for (int y{0}; y < h; ++y)
+                {
+                    for (int x{0}; x < w; ++x)
                     {
-                        auto p = &pixels[(y * w + x) * 4];
-                        p[0] = p[1] = p[2] = float(x) / (w - 1);
+                        const auto p{&pixels[(y * w + x) * 4U]};
+                        p[0U] = p[1U] = p[2U] = static_cast<float>(x) / (w - 1U);
                         p[3] = 1;
                     }
-                pl_tex_params texture = {};
+                }
+                pl_tex_params texture{};
                 texture.w = w;
                 texture.h = h;
                 texture.sampleable = true;
                 texture.format = pl_find_fmt(d3d->gpu, PL_FMT_FLOAT, 4, 32, 0, PL_FMT_CAP_SAMPLEABLE);
                 texture.initial_data = pixels.data();
-                auto input = pl_tex_create(d3d->gpu, &texture);
+                auto input{pl_tex_create(d3d->gpu, &texture)};
                 Require(input != nullptr, "SDR source GPU texture");
-                pl_frame source = {};
+                pl_frame source{};
                 source.num_planes = 1;
                 source.planes[0].texture = input;
                 source.planes[0].components = 3;
-                for (int i = 0; i < 4; ++i)
+                for (int i{0}; i < 4; ++i)
+                {
                     source.planes[0].component_mapping[i] = i < 3 ? i : -1;
-                source.crop = {0, 0, float(w), float(h)};
+                }
+                source.crop = {0U, 0U, static_cast<float>(w), static_cast<float>(h)};
                 source.repr = pl_color_repr_rgb;
                 source.repr.bits.sample_depth = source.repr.bits.color_depth = 8;
                 source.color = pl_color_space_bt709;
                 for (const bool upscale : {false, true})
                 {
-                    auto processed = scaling.Get(d3d,
-                                                 context.Get(),
-                                                 source,
-                                                 upscale ? 201 : 200,
-                                                 1920,
-                                                 1080,
-                                                 pl_render_default_params,
-                                                 upscale,
-                                                 true);
+                    auto processed{scaling.Get(d3d,
+                                               context.Get(),
+                                               source,
+                                               upscale ? 201 : 200,
+                                               1920,
+                                               1080,
+                                               pl_render_default_params,
+                                               upscale,
+                                               true)};
                     if (!processed)
-                        wprintf(L"RTX HDR status: %ls\n", scaling.Status().c_str());
-                    Require(bool(processed), "driver accepts the RTX Video HDR request");
-                    Require(processed->image.color.transfer == PL_COLOR_TRC_PQ &&
-                                processed->image.color.primaries == PL_COLOR_PRIM_BT_2020,
+                    {
+                        std::wprintf(L"RTX HDR status: %ls\n", scaling.Status().c_str());
+                    }
+                    Require(static_cast<bool>(processed), "driver accepts the RTX Video HDR request");
+                    Require((processed->image.color.transfer == PL_COLOR_TRC_PQ) &&
+                                (processed->image.color.primaries == PL_COLOR_PRIM_BT_2020),
                             "RTX Video HDR output is described as HDR10");
                     D3D11_TEXTURE2D_DESC actual;
                     processed->pixels->GetDesc(&actual);
-                    Require(actual.Format == DXGI_FORMAT_R10G10B10A2_UNORM &&
-                                int(actual.Width) == (upscale ? 1920 : w) && int(actual.Height) == (upscale ? 1080 : h),
+                    Require((actual.Format == DXGI_FORMAT_R10G10B10A2_UNORM) &&
+                                (static_cast<int>(actual.Width) == (upscale ? 1920U : w)) &&
+                                (static_cast<int>(actual.Height) == (upscale ? 1080U : h)),
                             "RTX Video HDR output format and size");
                     Require(scaling.Detail().starts_with(upscale ? L"Super Resolution + HDR" : L"HDR ·"),
                             "RTX Video HDR status");
@@ -239,36 +367,40 @@ int main()
                     context->CopyResource(readback.Get(), processed->pixels.Get());
                     D3D11_MAPPED_SUBRESOURCE mapped;
                     Require(SUCCEEDED(context->Map(readback.Get(), 0, D3D11_MAP_READ, 0, &mapped)), "RTX HDR map");
-                    const auto row = reinterpret_cast<const UINT*>(static_cast<const BYTE*>(mapped.pData) +
-                                                                   actual.Height / 2 * mapped.RowPitch);
-                    const auto nits = [&](UINT x)
-                    { return pl_hdr_rescale(PL_HDR_PQ, PL_HDR_NITS, float((row[x] >> 10) & 1023) / 1023.f); };
-                    const float dark = nits(actual.Width / 20), white = nits(actual.Width - 2);
+                    const auto row{reinterpret_cast<const UINT*>(static_cast<const BYTE*>(mapped.pData) +
+                                                                 actual.Height / 2U * mapped.RowPitch)};
+                    const auto nits{[&](const UINT x)
+                                    {
+                                        return pl_hdr_rescale(PL_HDR_PQ,
+                                                              PL_HDR_NITS,
+                                                              static_cast<float>((row[x] >> 10U) & 1023U) / 1023.f);
+                                    }};
+                    float dark{nits(actual.Width / 20)}, white{nits(actual.Width - 2)};
                     context->Unmap(readback.Get(), 0);
-                    printf("RTX Video HDR%s: dark %.1f nits, SDR white -> %.1f nits\n",
-                           upscale ? " + VSR" : "",
-                           dark,
-                           white);
-                    Require(white > 50 && white > dark * 4, "RTX Video HDR keeps the picture");
+                    std::printf("RTX Video HDR%s: dark %.1f nits, SDR white -> %.1f nits\n",
+                                upscale ? " + VSR" : "",
+                                dark,
+                                white);
+                    Require((white > 50) && (white > dark * 4), "RTX Video HDR keeps the picture");
                 }
-                pl_frame hdrSource = source;
+                pl_frame hdrSource{source};
                 hdrSource.color = pl_color_space_hdr10;
-                auto passthrough =
-                    scaling.Get(d3d, context.Get(), hdrSource, 202, 1920, 1080, pl_render_default_params, true, true);
-                Require(bool(passthrough) && scaling.Status().find(L"HDR") == std::wstring::npos,
+                auto passthrough{
+                    scaling.Get(d3d, context.Get(), hdrSource, 202, 1920, 1080, pl_render_default_params, true, true)};
+                Require(static_cast<bool>(passthrough) && (scaling.Status().find(L"HDR") == std::wstring::npos),
                         "HDR sources get Super Resolution only");
                 passthrough.reset();
                 scaling.Invalidate();
                 pl_tex_destroy(d3d->gpu, &input);
             }
             scaling.Reset();
-            auto warpParams = pl_d3d11_default_params;
+            auto warpParams{pl_d3d11_default_params};
             warpParams.force_software = true;
-            auto warp = pl_d3d11_create(nullptr, &warpParams);
+            auto warp{pl_d3d11_create(nullptr, &warpParams)};
             Require(warp != nullptr, "WARP fallback GPU");
             Microsoft::WRL::ComPtr<ID3D11DeviceContext> warpContext;
             warp->device->GetImmediateContext(&warpContext);
-            pl_frame unsupported = {};
+            pl_frame unsupported{};
             unsupported.crop = {0, 0, 32, 32};
             unsupported.color = pl_color_space_srgb;
             Require(!scaling.Get(warp, warpContext.Get(), unsupported, 1, 64, 64, pl_render_default_params),
@@ -277,48 +409,51 @@ int main()
             scaling.Reset();
             pl_d3d11_destroy(&warp);
         }
-        for (int variant : {0, 1, 2})
+        for (const int variant : {0, 1, 2})
         {
             // A decoder picture goes to the driver as it is: no prepared
             // picture, the crop is a rectangle in the decoder texture.
             // 0: P010 SDR, 1: P010 HDR10, 2: NV12 SDR.
-            const bool hdrSource = variant == 1, eightBit = variant == 2;
+            const bool hdrSource{variant == 1}, eightBit{variant == 2};
             RtxScaling scaling;
-            constexpr int w = 960, h = 540;
-            std::vector<uint8_t> pixels(size_t(w) * h * 3 / 2 * (eightBit ? 1 : 2));
+            constexpr int w{960}, h{540};
+            std::vector<std::uint8_t> pixels(static_cast<std::size_t>(w) * h * 3U / 2U * (eightBit ? 1U : 2U));
             if (eightBit)
             {
-                std::fill(pixels.begin(), pixels.begin() + size_t(w) * h, uint8_t(128));
-                std::fill(pixels.begin() + size_t(w) * h, pixels.end(), uint8_t(128));
+                std::fill(
+                    pixels.begin(), pixels.begin() + static_cast<std::size_t>(w) * h, static_cast<std::uint8_t>(128U));
+                std::fill(
+                    pixels.begin() + static_cast<std::size_t>(w) * h, pixels.end(), static_cast<std::uint8_t>(128U));
             }
             else
             {
-                auto words = reinterpret_cast<uint16_t*>(pixels.data());
-                std::fill(words, words + size_t(w) * h * 3 / 2, uint16_t(512 << 6));
+                const auto words{reinterpret_cast<std::uint16_t*>(pixels.data())};
+                std::fill(
+                    words, words + static_cast<std::size_t>(w) * h * 3U / 2U, static_cast<std::uint16_t>(512U << 6U));
             }
-            D3D11_TEXTURE2D_DESC desc = {};
+            D3D11_TEXTURE2D_DESC desc{};
             desc.Width = w;
             desc.Height = h;
             desc.MipLevels = desc.ArraySize = 1;
             desc.Format = eightBit ? DXGI_FORMAT_NV12 : DXGI_FORMAT_P010;
             desc.SampleDesc.Count = 1;
             desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-            const D3D11_SUBRESOURCE_DATA initial = {pixels.data(), UINT(w * (eightBit ? 1 : 2)), 0};
+            D3D11_SUBRESOURCE_DATA initial{pixels.data(), static_cast<UINT>(w * (eightBit ? 1U : 2U)), 0U};
             Microsoft::WRL::ComPtr<ID3D11Texture2D> decoded;
             Require(SUCCEEDED(d3d->device->CreateTexture2D(&desc, &initial, &decoded)), "decoder picture");
-            pl_tex planes[2] = {};
-            for (int i = 0; i < 2; ++i)
+            std::array<pl_tex, 2U> planes{};
+            for (int i{0}; i < 2; ++i)
             {
-                pl_d3d11_wrap_params wrap = {};
+                pl_d3d11_wrap_params wrap{};
                 wrap.tex = decoded.Get();
                 wrap.fmt = eightBit ? (i ? DXGI_FORMAT_R8G8_UNORM : DXGI_FORMAT_R8_UNORM)
                                     : (i ? DXGI_FORMAT_R16G16_UNORM : DXGI_FORMAT_R16_UNORM);
                 wrap.w = w / (i ? 2 : 1);
-                wrap.h = h / (i ? 2 : 1);
+                wrap.h = h / (i ? 2U : 1U);
                 planes[i] = pl_d3d11_wrap(d3d->gpu, &wrap);
                 Require(planes[i] != nullptr, "decoder plane wrap");
             }
-            pl_frame source = {};
+            pl_frame source{};
             source.num_planes = 2;
             source.planes[0].texture = planes[0];
             source.planes[0].components = 1;
@@ -331,63 +466,65 @@ int main()
             source.repr.levels = PL_COLOR_LEVELS_LIMITED;
             source.repr.bits = eightBit ? pl_bit_encoding{8, 8, 0} : pl_bit_encoding{16, 10, 6};
             source.color = hdrSource ? pl_color_space_hdr10 : pl_color_space_bt709;
-            source.crop = {0, 0, float(w), float(h)};
-            auto processed = scaling.Get(d3d,
-                                         context.Get(),
-                                         source,
-                                         1,
-                                         1920,
-                                         1080,
-                                         pl_render_default_params,
-                                         true,
-                                         false,
-                                         nullptr,
-                                         0,
-                                         0,
-                                         decoded.Get());
+            source.crop = {0U, 0U, static_cast<float>(w), static_cast<float>(h)};
+            auto processed{scaling.Get(d3d,
+                                       context.Get(),
+                                       source,
+                                       1,
+                                       1920,
+                                       1080,
+                                       pl_render_default_params,
+                                       true,
+                                       false,
+                                       nullptr,
+                                       0,
+                                       0,
+                                       decoded.Get())};
             if (!processed)
-                wprintf(L"RTX status: %ls\n", scaling.Status().c_str());
-            Require(bool(processed), "decoder picture through RTX");
+            {
+                std::wprintf(L"RTX status: %ls\n", scaling.Status().c_str());
+            }
+            Require(static_cast<bool>(processed), "decoder picture through RTX");
             if (hdrSource)
             {
                 // Smooth Motion alternates between adjacent pictures with their
                 // own HDR10+ metadata. These change tone mapping, not RTX's
                 // input format, and must not evict the other picture.
-                auto following = source;
+                auto following{source};
                 source.color.hdr.scene_avg = 40;
                 source.color.hdr.scene_max[0] = 350;
                 following.color.hdr.scene_avg = 80;
                 following.color.hdr.scene_max[0] = 700;
                 scaling.Invalidate();
-                auto first = scaling.Get(d3d,
-                                         context.Get(),
-                                         source,
-                                         40,
-                                         1920,
-                                         1080,
-                                         pl_render_default_params,
-                                         true,
-                                         false,
-                                         nullptr,
-                                         0,
-                                         0,
-                                         decoded.Get());
-                auto second = scaling.Get(d3d,
-                                          context.Get(),
-                                          following,
-                                          41,
-                                          1920,
-                                          1080,
-                                          pl_render_default_params,
-                                          true,
-                                          false,
-                                          nullptr,
-                                          0,
-                                          0,
-                                          decoded.Get());
+                const auto first{scaling.Get(d3d,
+                                             context.Get(),
+                                             source,
+                                             40,
+                                             1920,
+                                             1080,
+                                             pl_render_default_params,
+                                             true,
+                                             false,
+                                             nullptr,
+                                             0,
+                                             0,
+                                             decoded.Get())};
+                auto second{scaling.Get(d3d,
+                                        context.Get(),
+                                        following,
+                                        41,
+                                        1920,
+                                        1080,
+                                        pl_render_default_params,
+                                        true,
+                                        false,
+                                        nullptr,
+                                        0,
+                                        0,
+                                        decoded.Get())};
                 Require(first && second, "adjacent HDR10+ pictures");
-                const auto evaluations = scaling.Evaluations(), textures = scaling.TexturesCreated();
-                for (int tick = 0; tick < 20; ++tick)
+                const auto evaluations{scaling.Evaluations()}, textures{scaling.TexturesCreated()};
+                for (int tick{0}; tick < 20; ++tick)
                 {
                     Require(scaling.Get(d3d,
                                         context.Get(),
@@ -418,17 +555,17 @@ int main()
                                         decoded.Get()) == second,
                             "HDR10+ next picture stays cached");
                 }
-                Require(scaling.Evaluations() == evaluations && scaling.TexturesCreated() == textures,
+                Require((scaling.Evaluations() == evaluations) && (scaling.TexturesCreated() == textures),
                         "HDR10+ refreshes neither resubmit nor allocate RTX pictures");
-                Require(first->image.color.hdr.scene_avg == 40 && second->image.color.hdr.scene_avg == 80,
+                Require((first->image.color.hdr.scene_avg == 40) && (second->image.color.hdr.scene_avg == 80),
                         "each RTX picture keeps its own HDR10+ tone mapping metadata");
-                printf("RTX HDR10+ alternating metadata: 40 cache hits, no resubmissions or allocations\n");
+                std::printf("RTX HDR10+ alternating metadata: 40 cache hits, no resubmissions or allocations\n");
             }
             // Issue #48: only HDR decoder pictures go to the driver directly;
             // SDR ones are prepared as 10-bit RGB (the driver's YCbCr
             // conversion is off), and every output has 10 bits.
-            Require(scaling.DecoderPicture() == hdrSource &&
-                        scaling.Detail().find(hdrSource ? L"decoder picture" : L"prepared") != std::wstring::npos,
+            Require((scaling.DecoderPicture() == hdrSource) &&
+                        (scaling.Detail().find(hdrSource ? L"decoder picture" : L"prepared") != std::wstring::npos),
                     "HDR decoder pictures direct, SDR ones prepared");
             D3D11_TEXTURE2D_DESC actual;
             processed->pixels->GetDesc(&actual);
@@ -441,47 +578,51 @@ int main()
             context->CopyResource(readback.Get(), processed->pixels.Get());
             D3D11_MAPPED_SUBRESOURCE mapped;
             Require(SUCCEEDED(context->Map(readback.Get(), 0, D3D11_MAP_READ, 0, &mapped)), "direct readback map");
-            const UINT pixel =
-                reinterpret_cast<const UINT*>(static_cast<const BYTE*>(mapped.pData) + 540 * mapped.RowPitch)[960];
+            const UINT pixel{
+                reinterpret_cast<const UINT*>(static_cast<const BYTE*>(mapped.pData) + 540U * mapped.RowPitch)[960U]};
             context->Unmap(readback.Get(), 0);
             // Mid grey: about 0.51 of full scale in every channel.
-            const int bitsOut = 10, mask = (1 << bitsOut) - 1;
-            const int r = pixel & mask, g = (pixel >> bitsOut) & mask, b = (pixel >> (2 * bitsOut)) & mask;
-            const float scale = float(mask);
-            printf("RTX direct %s: grey -> %.3f %.3f %.3f\n",
-                   variant == 0   ? "P010 SDR"
-                   : variant == 1 ? "P010 HDR10"
-                                  : "NV12 SDR",
-                   r / scale,
-                   g / scale,
-                   b / scale);
-            Require(std::abs(r - g) < mask / 80 + 2 && std::abs(g - b) < mask / 80 + 2 &&
-                        std::abs(g / scale - .511f) < .03f,
+            const int bitsOut{10}, mask{(1 << bitsOut) - 1};
+            const int r{static_cast<int>(pixel & mask)}, g{static_cast<int>((pixel >> bitsOut) & mask)},
+                b{static_cast<int>((pixel >> (2U * bitsOut)) & mask)};
+            const float scale{static_cast<float>(mask)};
+            std::printf("RTX direct %s: grey -> %.3f %.3f %.3f\n",
+                        variant == 0   ? "P010 SDR"
+                        : variant == 1 ? "P010 HDR10"
+                                       : "NV12 SDR",
+                        r / scale,
+                        g / scale,
+                        b / scale);
+            Require((std::abs(r - g) < mask / 80 + 2) && (std::abs(g - b) < mask / 80 + 2) &&
+                        (std::abs(g / scale - .511f) < .03f),
                     "decoder picture keeps its grey");
-            if (!hdrSource)
+            if (!hdrSource && windowsHdr)
             {
                 // RTX Video HDR on the decoder picture: plausible PQ output.
-                auto hdr = scaling.Get(d3d,
-                                       context.Get(),
-                                       source,
-                                       2,
-                                       1920,
-                                       1080,
-                                       pl_render_default_params,
-                                       true,
-                                       true,
-                                       nullptr,
-                                       0,
-                                       0,
-                                       decoded.Get());
+                const auto hdr{scaling.Get(d3d,
+                                           context.Get(),
+                                           source,
+                                           2,
+                                           1920,
+                                           1080,
+                                           pl_render_default_params,
+                                           true,
+                                           true,
+                                           nullptr,
+                                           0,
+                                           0,
+                                           decoded.Get())};
                 if (!hdr)
-                    wprintf(L"RTX status: %ls\n", scaling.Status().c_str());
-                Require(bool(hdr) && scaling.Status().find(L"Super Resolution + HDR") != std::wstring::npos,
+                {
+                    std::wprintf(L"RTX status: %ls\n", scaling.Status().c_str());
+                }
+                Require(static_cast<bool>(hdr) &&
+                            (scaling.Status().find(L"Super Resolution + HDR") != std::wstring::npos),
                         "RTX Video HDR on the decoder picture");
                 // The statistics show the mode alone; the path stays in Detail.
-                Require(scaling.Status().find(L"decoder picture") == std::wstring::npos &&
-                            scaling.Status().find(L"prepared") == std::wstring::npos &&
-                            scaling.Detail().find(L"decoder picture") != std::wstring::npos,
+                Require((scaling.Status().find(L"decoder picture") == std::wstring::npos) &&
+                            (scaling.Status().find(L"prepared") == std::wstring::npos) &&
+                            (scaling.Detail().find(L"decoder picture") != std::wstring::npos),
                         "short RTX status in the statistics");
                 D3D11_TEXTURE2D_DESC hdrDesc;
                 hdr->pixels->GetDesc(&hdrDesc);
@@ -492,22 +633,23 @@ int main()
                 Require(SUCCEEDED(d3d->device->CreateTexture2D(&hdrDesc, nullptr, &hdrReadback)), "HDR readback");
                 context->CopyResource(hdrReadback.Get(), hdr->pixels.Get());
                 Require(SUCCEEDED(context->Map(hdrReadback.Get(), 0, D3D11_MAP_READ, 0, &mapped)), "HDR map");
-                const UINT code =
-                    reinterpret_cast<const UINT*>(static_cast<const BYTE*>(mapped.pData) + 540 * mapped.RowPitch)[960];
+                const UINT code{reinterpret_cast<const UINT*>(static_cast<const BYTE*>(mapped.pData) +
+                                                              540U * mapped.RowPitch)[960U]};
                 context->Unmap(hdrReadback.Get(), 0);
-                const float nits = pl_hdr_rescale(PL_HDR_PQ, PL_HDR_NITS, float((code >> 10) & 1023) / 1023.f);
-                printf("RTX direct %s with RTX Video HDR: grey -> %.1f nits\n", eightBit ? "NV12" : "P010", nits);
+                const float nits{
+                    pl_hdr_rescale(PL_HDR_PQ, PL_HDR_NITS, static_cast<float>((code >> 10U) & 1023U) / 1023.f)};
+                std::printf("RTX direct %s with RTX Video HDR: grey -> %.1f nits\n", eightBit ? "NV12" : "P010", nits);
                 // The same as for a prepared picture (10.7 nits on a GeForce
                 // RTX 4080 SUPER): RTX Video HDR keeps mid grey dark.
-                Require(nits > 3 && nits < 400, "RTX Video HDR grey at a plausible level");
-                for (bool vsr : {false, true})
+                Require((nits > 3) && (nits < 400), "RTX Video HDR grey at a plausible level");
+                for (const bool vsr : {false, true})
                 {
                     RtxVideoProcessor reporterSize;
                     Require(SUCCEEDED(reporterSize.Configure(d3d->device,
                                                              w,
                                                              h,
-                                                             1797,
-                                                             1011,
+                                                             1797U,
+                                                             1011U,
                                                              eightBit ? RtxVideoProcessor::InputKind::Nv12
                                                                       : RtxVideoProcessor::InputKind::P010,
                                                              false,
@@ -521,133 +663,147 @@ int main()
             {
                 // Issue #51: user shaders that work before scaling run in the
                 // conversion pass, so the decoder picture goes through it too.
-                const auto lumaShader = [&](const char* value)
-                {
-                    const std::string text = std::string("//!HOOK LUMA\n//!BIND HOOKED\n//!DESC test luma\n"
-                                                         "vec4 hook() { return vec4(") +
-                                             value + "); }\n";
-                    const pl_hook* hook = pl_mpv_user_shader_parse(d3d->gpu, text.data(), text.size());
-                    Require(hook != nullptr, "test LUMA shader parses");
-                    return hook;
-                };
-                const pl_hook* bright = lumaShader("0.9");
-                const pl_hook* dark = lumaShader("0.1");
-                const auto centre = [&](const std::shared_ptr<RtxScaling::Frame>& frame)
-                {
-                    D3D11_TEXTURE2D_DESC desc;
-                    frame->pixels->GetDesc(&desc);
-                    desc.Usage = D3D11_USAGE_STAGING;
-                    desc.BindFlags = desc.MiscFlags = 0;
-                    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-                    Microsoft::WRL::ComPtr<ID3D11Texture2D> copy;
-                    Require(SUCCEEDED(d3d->device->CreateTexture2D(&desc, nullptr, &copy)), "shader readback");
-                    context->CopyResource(copy.Get(), frame->pixels.Get());
-                    D3D11_MAPPED_SUBRESOURCE map;
-                    Require(SUCCEEDED(context->Map(copy.Get(), 0, D3D11_MAP_READ, 0, &map)), "shader readback map");
-                    const UINT code = reinterpret_cast<const UINT*>(static_cast<const BYTE*>(map.pData) +
-                                                                    desc.Height / 2 * map.RowPitch)[desc.Width / 2];
-                    context->Unmap(copy.Get(), 0);
-                    return int((code >> 10) & 1023);
-                };
+                const auto lumaShader{
+                    [&](const char* const value)
+                    {
+                        const std::string text{std::string("//!HOOK LUMA\n//!BIND HOOKED\n//!DESC test luma\n"
+                                                           "vec4 hook() { return vec4(") +
+                                               value + "); }\n"};
+                        const pl_hook* const hook{pl_mpv_user_shader_parse(d3d->gpu, text.data(), text.size())};
+                        Require(hook != nullptr, "test LUMA shader parses");
+                        return hook;
+                    }};
+                const pl_hook* bright{lumaShader("0.9")};
+                const pl_hook* dark{lumaShader("0.1")};
+                const auto centre{
+                    [&](const std::shared_ptr<RtxScaling::Frame>& frame)
+                    {
+                        D3D11_TEXTURE2D_DESC desc;
+                        frame->pixels->GetDesc(&desc);
+                        desc.Usage = D3D11_USAGE_STAGING;
+                        desc.BindFlags = desc.MiscFlags = 0;
+                        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                        Microsoft::WRL::ComPtr<ID3D11Texture2D> copy;
+                        Require(SUCCEEDED(d3d->device->CreateTexture2D(&desc, nullptr, &copy)), "shader readback");
+                        context->CopyResource(copy.Get(), frame->pixels.Get());
+                        D3D11_MAPPED_SUBRESOURCE map;
+                        Require(SUCCEEDED(context->Map(copy.Get(), 0, D3D11_MAP_READ, 0, &map)), "shader readback map");
+                        const UINT code{reinterpret_cast<const UINT*>(
+                            static_cast<const BYTE*>(map.pData) + desc.Height / 2U * map.RowPitch)[desc.Width / 2U]};
+                        context->Unmap(copy.Get(), 0);
+                        return static_cast<int>((code >> 10U) & 1023U);
+                    }};
                 // SDR sources with RTX Video HDR (the issue), HDR with Super Resolution.
-                const bool trueHdr = !hdrSource;
-                const auto get = [&](const pl_hook* hook, uint64_t hookKey)
-                {
-                    return scaling.Get(d3d,
-                                       context.Get(),
-                                       source,
-                                       50,
-                                       1920,
-                                       1080,
-                                       pl_render_default_params,
-                                       true,
-                                       trueHdr,
-                                       nullptr,
-                                       0,
-                                       0,
-                                       decoded.Get(),
-                                       hook ? &hook : nullptr,
-                                       hook ? 1 : 0,
-                                       hookKey);
-                };
-                auto plain = get(nullptr, 0);
-                Require(bool(plain) && scaling.DecoderPicture(), "without shaders the decoder picture goes direct");
-                const int plainCode = centre(plain);
-                auto lifted = get(bright, 1);
+                // Without Windows HDR, SDR Super Resolution prepares the picture.
+                const bool trueHdr{!hdrSource && windowsHdr};
+                const bool decoderDirect{hdrSource || trueHdr};
+                const auto get{[&](const pl_hook* hook, const std::uint64_t hookKey)
+                               {
+                                   return scaling.Get(d3d,
+                                                      context.Get(),
+                                                      source,
+                                                      50U,
+                                                      1920U,
+                                                      1080U,
+                                                      pl_render_default_params,
+                                                      true,
+                                                      trueHdr,
+                                                      nullptr,
+                                                      0U,
+                                                      0U,
+                                                      decoded.Get(),
+                                                      hook ? &hook : nullptr,
+                                                      hook ? 1U : 0U,
+                                                      hookKey);
+                               }};
+                auto plain{get(nullptr, 0)};
+                Require(static_cast<bool>(plain) && (scaling.DecoderPicture() == decoderDirect),
+                        decoderDirect ? "without shaders the decoder picture goes direct"
+                                      : "without shaders the SDR decoder picture is prepared");
+                const int plainCode{centre(plain)};
+                auto lifted{get(bright, 1)};
                 if (!lifted)
-                    wprintf(L"RTX status: %ls\n", scaling.Status().c_str());
-                Require(bool(lifted) && !scaling.DecoderPicture() &&
-                            scaling.Detail().find(L"shaders first") != std::wstring::npos,
+                {
+                    std::wprintf(L"RTX status: %ls\n", scaling.Status().c_str());
+                }
+                Require(static_cast<bool>(lifted) && !scaling.DecoderPicture() &&
+                            (scaling.Detail().find(L"shaders first") != std::wstring::npos),
                         "a LUMA shader takes the conversion pass");
-                const int liftedCode = centre(lifted);
-                const auto evaluations = scaling.Evaluations();
-                Require(get(bright, 1) == lifted && scaling.Evaluations() == evaluations,
+                const int liftedCode{centre(lifted)};
+                const auto evaluations{scaling.Evaluations()};
+                Require((get(bright, 1) == lifted) && (scaling.Evaluations() == evaluations),
                         "the same shaders keep the RTX picture cached");
-                auto lowered = get(dark, 2);
-                Require(bool(lowered) && scaling.Evaluations() == evaluations + 1,
+                auto lowered{get(dark, 2)};
+                Require(static_cast<bool>(lowered) && (scaling.Evaluations() == evaluations + 1),
                         "changed shaders evaluate the cached picture again");
-                const int loweredCode = centre(lowered);
-                printf("RTX %s with a LUMA shader: grey %d, luma 0.9 -> %d, luma 0.1 -> %d\n",
-                       variant == 0   ? "P010 SDR + HDR"
-                       : variant == 1 ? "P010 HDR10"
-                                      : "NV12 SDR + HDR",
-                       plainCode,
-                       liftedCode,
-                       loweredCode);
-                Require(liftedCode > plainCode + 20 && loweredCode < plainCode - 20,
+                const int loweredCode{centre(lowered)};
+                std::printf("RTX %s with a LUMA shader: grey %d, luma 0.9 -> %d, luma 0.1 -> %d\n",
+                            variant == 0   ? (trueHdr ? "P010 SDR + HDR" : "P010 SDR")
+                            : variant == 1 ? "P010 HDR10"
+                                           : (trueHdr ? "NV12 SDR + HDR" : "NV12 SDR"),
+                            plainCode,
+                            liftedCode,
+                            loweredCode);
+                Require((liftedCode > plainCode + 20) && (loweredCode < plainCode - 20),
                         "the LUMA shader's result reaches the RTX output");
-                Require(get(nullptr, 0) && scaling.DecoderPicture(), "without shaders again: decoder picture");
+                Require(get(nullptr, 0) && (scaling.DecoderPicture() == decoderDirect),
+                        decoderDirect ? "without shaders again: decoder picture"
+                                      : "without shaders again: SDR decoder picture is prepared");
                 Require(!scaling.TakeHooksFailed(), "working shaders are not dropped");
                 plain.reset();
                 lifted.reset();
                 lowered.reset();
                 pl_mpv_user_shader_destroy(&bright);
                 pl_mpv_user_shader_destroy(&dark);
-                puts("PASS user shaders before scaling run before RTX and refresh its cache");
+                std::puts("PASS user shaders before scaling run before RTX and refresh its cache");
             }
-            if (!hdrSource)
+            if (!hdrSource && windowsHdr)
             {
                 // Issue #78: RTX Video HDR alone with an enlarging shader before
                 // scaling. The conversion pass scales to the output size, so
                 // the shader's larger picture is not shrunk back to the source.
-                const std::string text = "//!HOOK MAIN\n//!BIND HOOKED\n//!WIDTH HOOKED.w 2 *\n"
-                                         "//!HEIGHT HOOKED.h 2 *\n//!DESC test 2x\n"
-                                         "vec4 hook() { return HOOKED_tex(HOOKED_pos); }\n";
-                const pl_hook* hook = pl_mpv_user_shader_parse(d3d->gpu, text.data(), text.size());
+                const std::string text{"//!HOOK MAIN\n//!BIND HOOKED\n//!WIDTH HOOKED.w 2 *\n"
+                                       "//!HEIGHT HOOKED.h 2 *\n//!DESC test 2x\n"
+                                       "vec4 hook() { return HOOKED_tex(HOOKED_pos); }\n"};
+                const pl_hook* hook{pl_mpv_user_shader_parse(d3d->gpu, text.data(), text.size())};
                 Require(hook != nullptr, "test 2x shader parses");
-                const auto size = [&](bool scaleFirst)
-                {
-                    auto frame = scaling.Get(d3d,
-                                             context.Get(),
-                                             source,
-                                             scaleFirst ? 71 : 70,
-                                             1920,
-                                             1080,
-                                             pl_render_default_params,
-                                             false,
-                                             true,
-                                             nullptr,
-                                             2560,
-                                             1440,
-                                             decoded.Get(),
-                                             &hook,
-                                             1,
-                                             9,
-                                             scaleFirst);
-                    if (!frame)
-                        wprintf(L"RTX status: %ls\n", scaling.Status().c_str());
-                    Require(bool(frame) && scaling.Status().starts_with(L"HDR"), "RTX Video HDR with a 2x shader");
-                    D3D11_TEXTURE2D_DESC desc;
-                    frame->pixels->GetDesc(&desc);
-                    return std::pair{int(desc.Width), int(desc.Height)};
-                };
-                const auto [plainW, plainH] = size(false);
-                Require(plainW == w && plainH == h, "without scaleFirst RTX Video HDR keeps the source size");
-                const auto [scaledW, scaledH] = size(true);
-                Require(scaledW == 1920 && scaledH == 1080, "with scaleFirst the conversion pass scales to the output");
+                const auto size{[&](const bool scaleFirst)
+                                {
+                                    const auto frame{scaling.Get(d3d,
+                                                                 context.Get(),
+                                                                 source,
+                                                                 scaleFirst ? 71U : 70U,
+                                                                 1920U,
+                                                                 1080U,
+                                                                 pl_render_default_params,
+                                                                 false,
+                                                                 true,
+                                                                 nullptr,
+                                                                 2560U,
+                                                                 1440U,
+                                                                 decoded.Get(),
+                                                                 &hook,
+                                                                 1U,
+                                                                 9U,
+                                                                 scaleFirst)};
+                                    if (!frame)
+                                    {
+                                        std::wprintf(L"RTX status: %ls\n", scaling.Status().c_str());
+                                    }
+                                    Require(static_cast<bool>(frame) && scaling.Status().starts_with(L"HDR"),
+                                            "RTX Video HDR with a 2x shader");
+                                    D3D11_TEXTURE2D_DESC desc;
+                                    frame->pixels->GetDesc(&desc);
+                                    return std::pair{static_cast<int>(desc.Width), static_cast<int>(desc.Height)};
+                                }};
+                const auto [plainW, plainH]{size(false)};
+                Require((plainW == w) && (plainH == h), "without scaleFirst RTX Video HDR keeps the source size");
+                const auto [scaledW, scaledH]{size(true)};
+                Require((scaledW == 1920) && (scaledH == 1080),
+                        "with scaleFirst the conversion pass scales to the output");
                 Require(!scaling.TakeHooksFailed(), "the 2x shader works in the scaled pass");
                 pl_mpv_user_shader_destroy(&hook);
-                puts("PASS RTX Video HDR alone scales before the driver with shaders (issue #78)");
+                std::puts("PASS RTX Video HDR alone scales before the driver with shaders (issue #78)");
             }
             if (variant != 0)
             {
@@ -655,49 +811,49 @@ int main()
                 // background: Get returns nothing meanwhile (the picture is
                 // drawn plainly), without failing RTX or dropping the shader,
                 // and returns the converted picture once it is compiled.
-                auto cacheParams = pl_cache_default_params;
+                auto cacheParams{pl_cache_default_params};
                 cacheParams.max_object_size = 16 << 20;
                 cacheParams.max_total_size = 64 << 20;
-                pl_cache cache = pl_cache_create(&cacheParams);
+                pl_cache cache{pl_cache_create(&cacheParams)};
                 pl_gpu_set_cache(d3d->gpu, cache);
                 BackgroundCompile::Enable(d3d->gpu);
-                const bool trueHdr = !hdrSource;
+                const bool trueHdr{!hdrSource && windowsHdr};
                 RtxScaling fresh;
-                const std::string text = "//!HOOK LUMA\n//!BIND HOOKED\n//!DESC background luma\n"
-                                         "vec4 hook() { return HOOKED_tex(HOOKED_pos) * 0.75; }\n";
-                const pl_hook* hook = pl_mpv_user_shader_parse(d3d->gpu, text.data(), text.size());
+                const std::string text{"//!HOOK LUMA\n//!BIND HOOKED\n//!DESC background luma\n"
+                                       "vec4 hook() { return HOOKED_tex(HOOKED_pos) * 0.75; }\n"};
+                const pl_hook* hook{pl_mpv_user_shader_parse(d3d->gpu, text.data(), text.size())};
                 Require(hook != nullptr, "shader parses");
                 std::shared_ptr<RtxScaling::Frame> shaded;
-                int waited = 0;
-                for (uint64_t frame = 61; !shaded && waited < 3000; ++frame, ++waited)
+                int waited{0};
+                for (std::uint64_t frame{61U}; !shaded && (waited < 3000); ++frame, ++waited)
                 {
                     shaded = fresh.Get(d3d,
                                        context.Get(),
                                        source,
                                        frame,
-                                       1920,
-                                       1080,
+                                       1920U,
+                                       1080U,
                                        pl_render_default_params,
                                        true,
                                        trueHdr,
                                        nullptr,
-                                       0,
-                                       0,
+                                       0U,
+                                       0U,
                                        decoded.Get(),
                                        &hook,
-                                       1,
-                                       7);
+                                       1U,
+                                       7U);
                     if (!shaded)
                     {
                         Require(fresh.TakeCompiling(), "nothing returned only while the shader compiles");
-                        Sleep(10);
+                        ::Sleep(10);
                     }
                 }
-                printf("RTX %s conversion pass: %d pictures drawn plainly while compiling\n",
-                       hdrSource ? "P010 HDR10" : "NV12 SDR + HDR",
-                       waited);
+                std::printf("RTX %s conversion pass: %d pictures drawn plainly while compiling\n",
+                            hdrSource ? "P010 HDR10" : (trueHdr ? "NV12 SDR + HDR" : "NV12 SDR"),
+                            waited);
                 Require(waited > 0, "the first conversion does not wait for the compiler");
-                Require(bool(shaded) && fresh.Detail().find(L"shaders first") != std::wstring::npos,
+                Require(static_cast<bool>(shaded) && (fresh.Detail().find(L"shaders first") != std::wstring::npos),
                         "RTX with the compiled shader");
                 Require(!fresh.TakeHooksFailed() && !fresh.TakeCompiling(), "the shader is not dropped");
                 Require(fresh.ConverterErrors().errors == PL_RENDER_ERR_NONE, "nothing stays turned off");
@@ -707,7 +863,7 @@ int main()
                 pl_d3d11_background_compile(d3d->gpu, 0);
                 pl_gpu_set_cache(d3d->gpu, nullptr);
                 pl_cache_destroy(&cache);
-                puts("PASS RTX's conversion pass compiles a new shader in the background");
+                std::puts("PASS RTX's conversion pass compiles a new shader in the background");
             }
             if (variant == 0)
             {
@@ -715,58 +871,61 @@ int main()
                 RtxScaling refused;
                 refused.RefuseHdr(E_INVALIDARG, L"HDR extension");
                 Require(!refused.HdrUsable(), "refused RTX Video HDR is not usable");
-                auto upscaled = refused.Get(d3d,
-                                            context.Get(),
-                                            source,
-                                            3,
-                                            1920,
-                                            1080,
-                                            pl_render_default_params,
-                                            true,
-                                            true,
-                                            nullptr,
-                                            0,
-                                            0,
-                                            decoded.Get());
-                Require(bool(upscaled) && refused.Upscaling() && !pl_color_space_is_hdr(&upscaled->image.color),
+                auto upscaled{refused.Get(d3d,
+                                          context.Get(),
+                                          source,
+                                          3,
+                                          1920,
+                                          1080,
+                                          pl_render_default_params,
+                                          true,
+                                          true,
+                                          nullptr,
+                                          0,
+                                          0,
+                                          decoded.Get())};
+                Require(static_cast<bool>(upscaled) && refused.Upscaling() &&
+                            !pl_color_space_is_hdr(&upscaled->image.color),
                         "Super Resolution works without the refused RTX Video HDR");
                 Require(refused.Status().find(L"RTX HDR unavailable") != std::wstring::npos,
                         "statistics name the refused RTX Video HDR");
-                Require(refused.Status().find(L"HDR extension") != std::wstring::npos &&
-                            refused.Status().find(L"80070057") != std::wstring::npos,
+                Require((refused.Status().find(L"HDR extension") != std::wstring::npos) &&
+                            (refused.Status().find(L"80070057") != std::wstring::npos),
                         "statistics preserve the actual HDR error and failure stage");
                 upscaled.reset();
                 Require(!refused.Get(d3d,
                                      context.Get(),
                                      source,
-                                     4,
+                                     4U,
                                      w,
                                      h,
                                      pl_render_default_params,
                                      true,
                                      true,
                                      nullptr,
-                                     0,
-                                     0,
+                                     0U,
+                                     0U,
                                      decoded.Get()),
                         "no upscaling and no RTX Video HDR leaves the picture to libplacebo");
                 refused.Reset();
                 Require(refused.HdrUsable(), "a new start tries RTX Video HDR again");
-                puts("PASS refused RTX Video HDR keeps Super Resolution and is retried after a reset");
+                std::puts("PASS refused RTX Video HDR keeps Super Resolution and is retried after a reset");
             }
             processed.reset();
             scaling.Reset();
             for (auto& plane : planes)
+            {
                 pl_tex_destroy(d3d->gpu, &plane);
+            }
         }
         pl_d3d11_destroy(&d3d);
-        puts(
-            "PASS RTX pipeline: libplacebo RGB preparation, 8/10-bit driver processing, HDR metadata, cache reuse across 144 refreshes, new source frames, bypass and lifetime cleanup");
+        std::puts("PASS RTX pipeline: libplacebo RGB preparation, 8/10-bit driver processing, HDR metadata, cache "
+                  "reuse across 144 refreshes, new source frames, bypass and lifetime cleanup");
         return 0;
     }
-    catch (const std::exception& ex)
+    catch (std::exception& ex)
     {
-        printf("FAIL RTX pipeline: %s\n", ex.what());
+        std::printf("FAIL RTX pipeline: %s\n", ex.what());
         return 1;
     }
 }

@@ -1,6 +1,9 @@
 // Embedded upstream shader. Source and BSD notice: shaders/adaptive-sharpen.glsl
 #pragma once
-inline constexpr char AdaptiveSharpenSource[] = R"ASOURCE(// Copyright (c) 2015-2021, bacondither
+
+#include <string_view>
+
+inline constexpr std::string_view AdaptiveSharpenSource{R"ASOURCE(// Copyright (c) 2015-2021, bacondither
 // All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
@@ -119,7 +122,7 @@ vec4 hook() {
     // [  1,  5,  6,  5,  1  ]
     // [      4,  5,  4      ]
     // [          1          ]
-    float edge = ( 1.38*b_diff(0)
+    const float edge = ( 1.38*b_diff(0)
                  + 1.15*(b_diff(2) + b_diff(4) + b_diff(5) + b_diff(7))
                  + 0.92*(b_diff(1) + b_diff(3) + b_diff(6) + b_diff(8))
                  + 0.23*(b_diff(9) + b_diff(10) + b_diff(11) + b_diff(12)) ) * c_comp;
@@ -137,7 +140,7 @@ vec4 hook() {
         // [    w, w, x, z, z    ]
         // [       w, x, z       ]
         // [          x          ]
-        float sbe = soft_if(e[2],e[9], dxdy(c[22]))*soft_if(e[7],e[12],dxdy(c[13]))  // x dir
+        const float sbe = soft_if(e[2],e[9], dxdy(c[22]))*soft_if(e[7],e[12],dxdy(c[13]))  // x dir
                   + soft_if(e[4],e[10],dxdy(c[19]))*soft_if(e[5],e[11],dxdy(c[16]))  // y dir
                   + soft_if(e[1],dxdy(c[24]),dxdy(c[21]))*soft_if(e[8],dxdy(c[14]),dxdy(c[17]))  // z dir
                   + soft_if(e[3],dxdy(c[23]),dxdy(c[18]))*soft_if(e[6],dxdy(c[20]),dxdy(c[15])); // w dir
@@ -146,8 +149,8 @@ vec4 hook() {
     }
 
     // Precalculated default squared kernel weights
-    const vec3 w1 = vec3(0.5,           1.0, 1.41421356237); // 0.25, 1.0, 2.0
-    const vec3 w2 = vec3(0.86602540378, 1.0, 0.54772255751); // 0.75, 1.0, 0.3
+    vec3 w1 = vec3(0.5,           1.0, 1.41421356237); // 0.25, 1.0, 2.0
+    vec3 w2 = vec3(0.86602540378, 1.0, 0.54772255751); // 0.75, 1.0, 0.3
 
     // Transition to a concave kernel if the center edge val is above thr
     vec3 dW = pow(mix( w1, w2, sat(2.4*edge - 0.82)), vec3(2.0));
@@ -230,4 +233,4 @@ vec4 hook() {
     */
     return vec4(sharpdiff_lim + c[0], HOOKED_texOff(0).a);
 }
-)ASOURCE";
+)ASOURCE"};

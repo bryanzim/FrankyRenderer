@@ -1,4 +1,5 @@
 src/build/
+/build/
 src/deps/packages/
 src/deps/msys/
 src/PotPlayer-Testbuild/
@@ -13,6 +14,7 @@ dist/
 releases/
 
 src/deps/lavffmpeg/
+src/deps/lavffmpeg-win32/
 
 promotion/
 src/deps/lavfilters/

@@ -1,22 +1,22 @@
 /*
-* (C) 2018-2024 see Authors.txt
-*
-* This file is part of MPC-BE.
-*
-* MPC-BE is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 3 of the License, or
-* (at your option) any later version.
-*
-* MPC-BE is distributed in the hope that it will be useful,
-* but WITHOUT ANY WARRANTY; without even the implied warranty of
-* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-* GNU General Public License for more details.
-*
-* You should have received a copy of the GNU General Public License
-* along with this program.  If not, see <http://www.gnu.org/licenses/>.
-*
-*/
+ * (C) 2018-2024 see Authors.txt
+ *
+ * This file is part of MPC-BE.
+ *
+ * MPC-BE is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * MPC-BE is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ */
 
 #include "Renderer/SideDataAllocator.h"
 
@@ -25,7 +25,7 @@ HRESULT SideDataAllocator::Alloc(void)
     CAutoLock lck(this);
 
     /* Check he has called SetProperties */
-    HRESULT hr = CBaseAllocator::Alloc();
+    HRESULT hr{CBaseAllocator::Alloc()};
     if (FAILED(hr))
     {
         return hr;
@@ -46,13 +46,13 @@ HRESULT SideDataAllocator::Alloc(void)
     }
 
     /* Make sure we've got reasonable values */
-    if (m_lSize < 0 || m_lPrefix < 0 || m_lCount < 0)
+    if ((m_lSize < 0) || (m_lPrefix < 0) || (m_lCount < 0))
     {
         return E_OUTOFMEMORY;
     }
 
     /* Compute the aligned size */
-    LONG lAlignedSize = m_lSize + m_lPrefix;
+    LONG lAlignedSize{m_lSize + m_lPrefix};
 
     /*  Check overflow */
     if (lAlignedSize < m_lSize)
@@ -62,10 +62,10 @@ HRESULT SideDataAllocator::Alloc(void)
 
     if (m_lAlignment > 1)
     {
-        LONG lRemainder = lAlignedSize % m_lAlignment;
+        const LONG lRemainder{lAlignedSize % m_lAlignment};
         if (lRemainder != 0)
         {
-            LONG lNewSize = lAlignedSize + m_lAlignment - lRemainder;
+            const LONG lNewSize{lAlignedSize + m_lAlignment - lRemainder};
             if (lNewSize < lAlignedSize)
             {
                 return E_OUTOFMEMORY;
@@ -79,7 +79,7 @@ HRESULT SideDataAllocator::Alloc(void)
     */
     ASSERT(lAlignedSize % m_lAlignment == 0);
 
-    LONGLONG lToAllocate = m_lCount * (LONGLONG)lAlignedSize;
+    const LONGLONG lToAllocate{m_lCount * static_cast<LONGLONG>(lAlignedSize)};
 
     /*  Check overflow */
     if (lToAllocate > MAXLONG)
@@ -87,14 +87,14 @@ HRESULT SideDataAllocator::Alloc(void)
         return E_OUTOFMEMORY;
     }
 
-    m_pBuffer = (PBYTE)VirtualAlloc(NULL, (LONG)lToAllocate, MEM_COMMIT, PAGE_READWRITE);
+    m_pBuffer = static_cast<PBYTE>(::VirtualAlloc(nullptr, static_cast<LONG>(lToAllocate), MEM_COMMIT, PAGE_READWRITE));
 
-    if (m_pBuffer == NULL)
+    if (m_pBuffer == nullptr)
     {
         return E_OUTOFMEMORY;
     }
 
-    LPBYTE pNext = m_pBuffer;
+    LPBYTE pNext{m_pBuffer};
     SideDataSample* pSample;
 
     ASSERT(m_lAllocated == 0);
@@ -103,7 +103,7 @@ HRESULT SideDataAllocator::Alloc(void)
     // plus m_lPrefix bytes per sample as a prefix. We set the pointer to
     // the memory after the prefix - so that GetPointer() will return a pointer
     // to m_lSize bytes.
-    for (; m_lAllocated < m_lCount; m_lAllocated++, pNext += lAlignedSize)
+    for (; m_lAllocated < m_lCount; ++m_lAllocated, pNext += lAlignedSize)
     {
 
         pSample = new (std::nothrow) SideDataSample(L"Custom media sample",
@@ -113,7 +113,7 @@ HRESULT SideDataAllocator::Alloc(void)
                                                     m_lSize);          // not including prefix
 
         ASSERT(SUCCEEDED(hr));
-        if (pSample == NULL)
+        if (pSample == nullptr)
         {
             return E_OUTOFMEMORY;
         }

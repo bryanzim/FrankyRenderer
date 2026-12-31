@@ -27,7 +27,8 @@ where FrankyRenderer alone differs: place, size and orientation of the
 picture, the answers a player gets, and rough colours of SDR films. Where
 the two references disagree, a person has to look.
 
-- Needs `python src/Tools/fetch_test_filters.py` and
+- Needs `python src/Tools/fetch_test_filters.py`, which builds our LAV Filters
+  and MPC Video Renderer forks, and
   `src/Tests/build_renderer_comparison_tests.cmd` once.
 - `--dll AX` compares another build, `--keep FOLDER` keeps the pictures.
 - Differences on purpose are listed with their reason in

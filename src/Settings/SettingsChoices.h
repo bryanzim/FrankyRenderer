@@ -1,4 +1,6 @@
 #pragma once
+
+#include <array>
 #include <iterator>
 #include <string_view>
 
@@ -8,7 +10,7 @@ struct RendererChoice
     const wchar_t* label;
 };
 
-inline constexpr RendererChoice ScalerChoices[] = {
+inline constexpr std::array<RendererChoice, 22U> ScalerChoices{{
     {"bilinear", L"Bilinear"},
     {"bicubic", L"Bicubic"},
     {"ewa_lanczos", L"EWA Lanczos (Jinc)"},
@@ -31,9 +33,9 @@ inline constexpr RendererChoice ScalerChoices[] = {
     {"robidouxsharp", L"Robidoux Sharp"},
     {"ewa_robidoux", L"EWA Robidoux"},
     {"ewa_robidouxsharp", L"EWA Robidoux Sharp"},
-};
+}};
 
-inline constexpr RendererChoice ToneChoices[] = {
+inline constexpr std::array<RendererChoice, 13U> ToneChoices{{
     {"auto", L"Auto (Metadata)"},
     {"spline", L"Spline"},
     {"bt2390", L"BT.2390"},
@@ -47,40 +49,41 @@ inline constexpr RendererChoice ToneChoices[] = {
     {"gamma", L"Gamma"},
     {"linear", L"Linear"},
     {"linearlight", L"Linear Light"},
-};
+}};
 // Saved by position: new methods go at the end. See BuildRenderOptions.
-inline constexpr const wchar_t* DitherChoices[] = {L"Blue Noise (recommended)",
-                                                   L"Ordered Dithering",
-                                                   L"Random Dithering",
-                                                   L"Off",
-                                                   L"Error Diffusion: Simple",
-                                                   L"Error Diffusion: False Floyd-Steinberg",
-                                                   L"Error Diffusion: Sierra Lite",
-                                                   L"Error Diffusion: Floyd-Steinberg",
-                                                   L"Error Diffusion: Atkinson",
-                                                   L"Error Diffusion: Jarvis-Judice-Ninke",
-                                                   L"Error Diffusion: Stucki",
-                                                   L"Error Diffusion: Burkes",
-                                                   L"Error Diffusion: Sierra 2",
-                                                   L"Error Diffusion: Sierra 3"};
-inline constexpr const wchar_t* OutputChoices[] = {
+inline constexpr std::array<const wchar_t*, 14U> DitherChoices{L"Blue Noise (recommended)",
+                                                               L"Ordered Dithering",
+                                                               L"Random Dithering",
+                                                               L"Off",
+                                                               L"Error Diffusion: Simple",
+                                                               L"Error Diffusion: False Floyd-Steinberg",
+                                                               L"Error Diffusion: Sierra Lite",
+                                                               L"Error Diffusion: Floyd-Steinberg",
+                                                               L"Error Diffusion: Atkinson",
+                                                               L"Error Diffusion: Jarvis-Judice-Ninke",
+                                                               L"Error Diffusion: Stucki",
+                                                               L"Error Diffusion: Burkes",
+                                                               L"Error Diffusion: Sierra 2",
+                                                               L"Error Diffusion: Sierra 3"};
+inline constexpr std::array<const wchar_t*, 4U> OutputChoices{
     L"Auto (Display)", L"8-bit Integer (SDR)", L"Prefer 10-bit Integer", L"Prefer 16-bit Float"};
 // The colour gamut the display shows; pictures are mapped into it.
-inline constexpr const wchar_t* DisplayPrimariesChoices[] = {
+inline constexpr std::array<const wchar_t*, 6U> DisplayPrimariesChoices{
     L"BT.709", L"SMPTE C", L"EBU / PAL", L"BT.2020", L"DCI-P3 (DCI white)", L"P3-D65 (Display P3)"};
-inline constexpr const wchar_t* LevelChoices[] = {L"Auto (Output)", L"PC Levels (0–255)", L"TV Levels (16–235)"};
-inline constexpr int DisplayDepths[] = {0, 4, 5, 6, 8, 10, 12, 16};
-inline constexpr const wchar_t* DepthChoices[] = {
+inline constexpr std::array<const wchar_t*, 3U> LevelChoices{
+    L"Auto (Output)", L"PC Levels (0–255)", L"TV Levels (16–235)"};
+inline constexpr std::array<int, 8U> DisplayDepths{0, 4, 5, 6, 8, 10, 12, 16};
+inline constexpr std::array<const wchar_t*, 8U> DepthChoices{
     L"Auto (Output Texture)", L"4 Bit", L"5 Bit", L"6 Bit", L"8 Bit", L"10 Bit", L"12 Bit", L"16 Bit"};
 
-inline constexpr RendererChoice GamutChoices[] = {{"auto", L"Default (libplacebo)"},
-                                                  {"perceptual", L"Perceptual"},
-                                                  {"relative", L"Relative Colorimetric"},
-                                                  {"softclip", L"Softclip"},
-                                                  {"saturation", L"Saturation"},
-                                                  {"desaturate", L"Desaturate"},
-                                                  {"darken", L"Darken"},
-                                                  {"clip", L"Clip"},
-                                                  {"absolute", L"Absolute Colorimetric"},
-                                                  {"highlight", L"Highlight Out-of-Gamut"},
-                                                  {"linear", L"Linear"}};
+inline constexpr std::array<RendererChoice, 11U> GamutChoices{{{"auto", L"Default (libplacebo)"},
+                                                               {"perceptual", L"Perceptual"},
+                                                               {"relative", L"Relative Colorimetric"},
+                                                               {"softclip", L"Softclip"},
+                                                               {"saturation", L"Saturation"},
+                                                               {"desaturate", L"Desaturate"},
+                                                               {"darken", L"Darken"},
+                                                               {"clip", L"Clip"},
+                                                               {"absolute", L"Absolute Colorimetric"},
+                                                               {"highlight", L"Highlight Out-of-Gamut"},
+                                                               {"linear", L"Linear"}}};

@@ -1,7 +1,9 @@
 #pragma once
+
+#include <array>
 #include <string_view>
 
-inline const wchar_t* D2DSettingHelp(std::wstring_view name)
+[[nodiscard]] inline const wchar_t* D2DSettingHelp(const std::wstring_view name)
 {
     struct Entry
     {
@@ -9,7 +11,7 @@ inline const wchar_t* D2DSettingHelp(std::wstring_view name)
         const wchar_t* text;
     };
 
-    static constexpr Entry entries[] = {
+    static constexpr std::array<Entry, 63U> entries{{
         {L"Output Texture Format",
          L"Precision of the final output texture. Auto: 8-bit when the display receives 8 bits, otherwise 10-bit."},
         {L"RGB Output Levels", L"Match the RGB range used by the display and GPU driver."},
@@ -48,7 +50,8 @@ inline const wchar_t* D2DSettingHelp(std::wstring_view name)
         {L"Polar (EWA)", L"Use a two-dimensional EWA filter. Frame mixers always remain one-dimensional."},
         {L"Detect Hardcoded Black Bars", L"Analyze decoded pixels to find bars encoded into the video."},
         {L"Vertical Image Position",
-         L"Aligns the image to the top or bottom. With Protect Burned-in Subtitles, subtitles in the bars stay visible."},
+         L"Aligns the image to the top or bottom. With Protect Burned-in Subtitles, "
+         L"subtitles in the bars stay visible."},
         {L"Crop Black Bars", L"Remove detected bars from the active image before fitting or zooming it."},
         {L"Zoom Mode", L"Fit keeps all active content. Fill covers the output and can crop image content."},
         {L"Black Threshold", L"Maximum detected bar brightness, as a percentage of decoded SDR white."},
@@ -62,11 +65,13 @@ inline const wchar_t* D2DSettingHelp(std::wstring_view name)
         {L"Temperature (K)",
          L"Adjust white balance from warm to neutral. 6500 K preserves the original white balance."},
         {L"HDR Mode",
-         L"Pass HDR to the display; keep HDR but roll off highlights above the display's peak, for screens without own tone mapping; or tone map to SDR."},
+         L"Pass HDR to the display; keep HDR but roll off highlights above the display's peak, for "
+         L"screens without own tone mapping; or tone map to SDR."},
         {L"SDR Target Brightness (nits)",
          L"Target luminance for HDR-to-SDR tone mapping and the SDR reference white in HDR output."},
         {L"HDR Target Peak (0 = Auto)",
-         L"Peak for Tone Map HDR to Display Peak, in nits. 0 uses the value Windows reports; on some laptops it follows brightness."},
+         L"Peak for Tone Map HDR to Display Peak, in nits. 0 uses the value Windows "
+         L"reports; on some laptops it follows brightness."},
         {L"Tone Mapping Function",
          L"Compress source luminance into the output range. Algorithm-specific controls appear below."},
         {L"Gamut Mapping Function", L"Map source colors into the output display's supported color gamut."},
@@ -92,9 +97,13 @@ inline const wchar_t* D2DSettingHelp(std::wstring_view name)
         {L"Automatic Order", L"Runs cleanup first, then scaling, then sharpening. Turn off to set positions."},
         {L"Chain Position",
          L"Processing order within the shader chain. Moving a shader shifts the intervening entries."},
-    };
+    }};
     for (const auto& entry : entries)
+    {
         if (name == entry.name)
+        {
             return entry.text;
+        }
+    }
     return L"";
 }

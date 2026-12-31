@@ -1,102 +1,143 @@
 #pragma once
-#include <windows.h>
-#include <algorithm>
-#include <vector>
 
 // Observe only this process's native move/size loop. The player window is
 // neither subclassed nor paused; video delivery continues while its image holds.
+// The hook lives on WinEventPump so move/size events still reach the renderer.
+
+#include "Renderer/WinEventPump.h"
+
+#ifdef _WIN32
+#include <Windows.h>
+#endif
+
+#include <algorithm>
+#include <mutex>
+#include <vector>
+
 namespace ResizeGesture
 {
-inline constexpr UINT EndMessage = WM_APP + 0x4b3;
-inline constexpr UINT_PTR Timer = 0x4652535a;
-inline constexpr UINT QuietMilliseconds = 50;
+inline constexpr UINT EndMessage{WM_APP + 0x4b3U};
+inline constexpr UINT_PTR Timer{0x4652535aU};
+inline constexpr UINT QuietMilliseconds{50U};
 
 struct Entry
 {
     HWND video;
-    HWND root = nullptr;
-    RECT initial = {};
-    bool active = false;
-    ULONGLONG changedAt = 0;
+    HWND root{nullptr};
+    RECT initial{};
+    bool active{false};
+    ULONGLONG changedAt{0U};
 };
 
-inline thread_local std::vector<Entry> windows;
-inline thread_local HWINEVENTHOOK hook = nullptr;
+inline std::mutex hookLock;
+inline std::mutex lock;
+inline std::vector<Entry> windows;
+inline HWINEVENTHOOK hook{nullptr};
 
-inline void CALLBACK Procedure(HWINEVENTHOOK, DWORD event, HWND root, LONG, LONG, DWORD, DWORD)
+inline void CALLBACK Procedure([[maybe_unused]] const HWINEVENTHOOK eventHook,
+                               const DWORD event,
+                               const HWND root,
+                               [[maybe_unused]] const LONG object,
+                               [[maybe_unused]] const LONG child,
+                               [[maybe_unused]] const DWORD thread,
+                               [[maybe_unused]] const DWORD time)
 {
+    const std::lock_guard guard(lock);
     for (auto& entry : windows)
     {
-        if (event == EVENT_SYSTEM_MOVESIZESTART && GetAncestor(entry.video, GA_ROOT) == root)
+        if ((event == EVENT_SYSTEM_MOVESIZESTART) && (::GetAncestor(entry.video, GA_ROOT) == root))
         {
             entry.root = root;
-            entry.active = GetClientRect(entry.video, &entry.initial) != FALSE;
+            entry.active = ::GetClientRect(entry.video, &entry.initial) != FALSE;
         }
-        else if (event == EVENT_SYSTEM_MOVESIZEEND && entry.active && entry.root == root)
+        else if ((event == EVENT_SYSTEM_MOVESIZEEND) && entry.active && (entry.root == root))
         {
             entry.active = false;
-            PostMessageW(entry.video, EndMessage, 0, 0);
+            ::PostMessageW(entry.video, EndMessage, 0U, 0U);
         }
     }
 }
 
-inline bool Resizing(HWND video)
+[[nodiscard]] inline bool Resizing(const HWND video)
 {
+    const std::lock_guard guard(lock);
     for (auto& entry : windows)
     {
-        RECT current = {};
-        if (entry.video == video && entry.active && GetAncestor(video, GA_ROOT) == entry.root &&
-            GetClientRect(video, &current))
+        RECT current{};
+        if ((entry.video == video) && entry.active && (::GetAncestor(video, GA_ROOT) == entry.root) &&
+            ::GetClientRect(video, &current))
         {
-            if (current.right == entry.initial.right && current.bottom == entry.initial.bottom)
+            if ((current.right == entry.initial.right) && (current.bottom == entry.initial.bottom))
+            {
                 return false;
+            }
             entry.initial = current;
-            entry.changedAt = GetTickCount64();
+            entry.changedAt = ::GetTickCount64();
             return true;
         }
     }
     return false;
 }
 
-inline UINT Remaining(HWND video)
+[[nodiscard]] inline UINT Remaining(const HWND video)
 {
-    for (const auto& entry : windows)
+    const std::lock_guard guard(lock);
+    for (auto& entry : windows)
     {
-        if (entry.video == video && entry.active)
+        if ((entry.video == video) && entry.active)
         {
-            const auto elapsed = GetTickCount64() - entry.changedAt;
-            return elapsed < QuietMilliseconds ? UINT(QuietMilliseconds - elapsed) : 0;
+            const auto elapsed{::GetTickCount64() - entry.changedAt};
+            return elapsed < QuietMilliseconds ? static_cast<UINT>(QuietMilliseconds - elapsed) : 0U;
         }
     }
     return 0;
 }
 
-inline void Attach(HWND video)
+inline void Attach(const HWND video)
 {
-    if (GetWindowThreadProcessId(video, nullptr) != GetCurrentThreadId())
-        return;
-    if (std::any_of(windows.begin(), windows.end(), [&](const Entry& e) { return e.video == video; }))
-        return;
-    if (!hook)
-        hook = SetWinEventHook(EVENT_SYSTEM_MOVESIZESTART,
-                               EVENT_SYSTEM_MOVESIZEEND,
-                               nullptr,
-                               Procedure,
-                               GetCurrentProcessId(),
-                               0,
-                               WINEVENT_OUTOFCONTEXT);
-    if (hook)
-        windows.push_back({video});
-}
-
-inline void Detach(HWND video)
-{
-    windows.erase(std::remove_if(windows.begin(), windows.end(), [&](const Entry& e) { return e.video == video; }),
-                  windows.end());
-    if (windows.empty() && hook)
+    if (::GetWindowThreadProcessId(video, nullptr) != ::GetCurrentThreadId())
     {
-        UnhookWinEvent(hook);
-        hook = nullptr;
+        return;
+    }
+    const std::lock_guard serial(hookLock);
+    {
+        const std::lock_guard guard(lock);
+        if (std::any_of(windows.begin(), windows.end(), [&](Entry& e) { return e.video == video; }))
+        {
+            return;
+        }
+        if (hook)
+        {
+            windows.push_back({video});
+            return;
+        }
+    }
+    const HWINEVENTHOOK installed{WinEventPump::Hook(EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND, Procedure)};
+    const std::lock_guard guard(lock);
+    hook = installed;
+    if (hook)
+    {
+        windows.push_back({video});
     }
 }
+
+inline void Detach(const HWND video)
+{
+    HWINEVENTHOOK remove{nullptr};
+    {
+        const std::lock_guard serial(hookLock);
+        const std::lock_guard guard(lock);
+        windows.erase(std::remove_if(windows.begin(), windows.end(), [&](Entry& e) { return e.video == video; }),
+                      windows.end());
+        if (windows.empty() && hook)
+        {
+            remove = hook;
+            hook = nullptr;
+        }
+    }
+    if (remove)
+    {
+        ::UnhookWinEvent(remove);
+    }
 }
+} // namespace ResizeGesture

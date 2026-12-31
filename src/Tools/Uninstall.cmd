@@ -8,11 +8,14 @@ cd /d "%~dp0"
 
 fltmc >nul 2>&1 || (call :msg "Please right-click Uninstall.cmd and choose Run as administrator." & exit /b 5)
 if not exist "FrankyRenderer.ax" (call :msg "FrankyRenderer.ax is missing from this folder." & exit /b 2)
-for %%p in (PotPlayerMini64 PotPlayer64 mpc-be64 mpc-hc64) do (
+for %%p in (PotPlayerMini64 PotPlayer64 PotPlayerMini PotPlayer mpc-be64 mpc-be mpc-hc64 mpc-hc) do (
     tasklist /nh /fi "imagename eq %%p.exe" | find /i "%%p" >nul && (call :msg "Please close %%p first." & exit /b 3)
 )
 
 "%SystemRoot%\System32\regsvr32.exe" /s /u "%~dp0FrankyRenderer.ax" || (call :msg "Removing the registration failed." & exit /b 1)
+if exist "%~dp0win32\FrankyRenderer.ax" (
+    "%SystemRoot%\SysWOW64\regsvr32.exe" /s /u "%~dp0win32\FrankyRenderer.ax" || (call :msg "Removing the 32-bit registration failed." & exit /b 1)
+)
 
 rem Older versions had a separate Dolby Vision filter.
 for %%h in (HKLM HKCU) do (

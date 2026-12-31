@@ -2,27 +2,35 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include <initguid.h>
+
 #include "Renderer/StreamInfo.h"
+
+#ifdef _WIN32
+#include <Windows.h>
+#include <initguid.h>
 #include <ks.h>
 #include <ksmedia.h>
+#endif
+
 #include <cstdio>
 
 namespace
 {
-int failures = 0;
+int failures{0};
 
-void Expect(const std::wstring& got, const std::wstring& want, const char* what)
+void Expect(const std::wstring& got, const std::wstring& want, const char* const what)
 {
     if (got == want)
+    {
         return;
+    }
     std::fwprintf(stderr, L"FAIL %hs: got \"%ls\", want \"%ls\"\n", what, got.c_str(), want.c_str());
-    failures++;
+    ++failures;
 }
 
-AM_MEDIA_TYPE Wave(const GUID& subtype, WAVEFORMATEXTENSIBLE& format, bool extensible)
+[[nodiscard]] AM_MEDIA_TYPE Wave(const GUID& subtype, WAVEFORMATEXTENSIBLE& format, const bool extensible)
 {
-    AM_MEDIA_TYPE type = {};
+    AM_MEDIA_TYPE type{};
     type.majortype = MEDIATYPE_Audio;
     type.subtype = subtype;
     type.formattype = FORMAT_WaveFormatEx;
@@ -31,9 +39,9 @@ AM_MEDIA_TYPE Wave(const GUID& subtype, WAVEFORMATEXTENSIBLE& format, bool exten
     return type;
 }
 
-GUID Tag(DWORD tag)
+[[nodiscard]] GUID Tag(const DWORD tag)
 {
-    return {tag, 0, 0x10, {0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71}};
+    return {tag, 0U, 0x10U, {0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71}};
 }
 } // namespace
 
@@ -41,8 +49,8 @@ int main()
 {
     // E-AC-3 5.1 at 640 kb/s, as LAV Splitter offers it.
     {
-        static constexpr GUID ddplus = {0xa7fb87af, 0x2d02, 0x42fb, {0xa4, 0xd4, 0x05, 0xcd, 0x93, 0x84, 0x3b, 0xdd}};
-        WAVEFORMATEXTENSIBLE f = {};
+        static constexpr GUID ddplus{0xa7fb87af, 0x2d02, 0x42fb, {0xa4, 0xd4, 0x05, 0xcd, 0x93, 0x84, 0x3b, 0xdd}};
+        WAVEFORMATEXTENSIBLE f{};
         f.Format.wFormatTag = 0x2000;
         f.Format.nChannels = 6;
         f.Format.nSamplesPerSec = 48000;
@@ -53,7 +61,7 @@ int main()
     }
     // Decoded float stereo (extensible), the usual LAV Audio output.
     {
-        WAVEFORMATEXTENSIBLE f = {};
+        WAVEFORMATEXTENSIBLE f{};
         f.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
         f.Format.nChannels = 2;
         f.Format.nSamplesPerSec = 48000;
@@ -68,7 +76,7 @@ int main()
     }
     // 24-bit integer 7.1 at 44.1 kHz.
     {
-        WAVEFORMATEXTENSIBLE f = {};
+        WAVEFORMATEXTENSIBLE f{};
         f.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
         f.Format.nChannels = 8;
         f.Format.nSamplesPerSec = 44100;
@@ -82,7 +90,7 @@ int main()
     }
     // Passthrough to the receiver: no channel count or bitrate of the carrier.
     {
-        WAVEFORMATEXTENSIBLE f = {};
+        WAVEFORMATEXTENSIBLE f{};
         f.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
         f.Format.nChannels = 8;
         f.Format.nSamplesPerSec = 192000;
@@ -92,7 +100,7 @@ int main()
         Expect(StreamInfo::AudioFormatText(Wave(Tag(WAVE_FORMAT_PCM), f, true)),
                L"Bitstream Dolby TrueHD · 192 kHz",
                "TrueHD bitstream");
-        WAVEFORMATEXTENSIBLE ac3 = {};
+        WAVEFORMATEXTENSIBLE ac3{};
         ac3.Format.wFormatTag = 0x0092;
         ac3.Format.nChannels = 2;
         ac3.Format.nSamplesPerSec = 48000;
@@ -103,9 +111,9 @@ int main()
     // TrueHD 7.1 as LAV Splitter offers it: the stated rate is the decoded
     // 24-bit PCM size, not the track's, so no bitrate is shown. AC-3 keeps its.
     {
-        static constexpr GUID truehd = {0xeb27cec4, 0x163e, 0x4ca3, {0x8b, 0x74, 0x8e, 0x25, 0xf9, 0x1b, 0x51, 0x7e}};
-        static constexpr GUID ac3 = {0xe06d802c, 0xdb46, 0x11cf, {0xb4, 0xd1, 0x00, 0x80, 0x5f, 0x6c, 0xbb, 0xea}};
-        WAVEFORMATEXTENSIBLE f = {};
+        static constexpr GUID truehd{0xeb27cec4, 0x163e, 0x4ca3, {0x8b, 0x74, 0x8e, 0x25, 0xf9, 0x1b, 0x51, 0x7e}};
+        static constexpr GUID ac3{0xe06d802c, 0xdb46, 0x11cf, {0xb4, 0xd1, 0x00, 0x80, 0x5f, 0x6c, 0xbb, 0xea}};
+        WAVEFORMATEXTENSIBLE f{};
         f.Format.wFormatTag = 0x2000;
         f.Format.nChannels = 8;
         f.Format.nSamplesPerSec = 48000;
@@ -121,22 +129,22 @@ int main()
     }
     // AAC mono without a channel mask; an unknown four-character code.
     {
-        WAVEFORMATEXTENSIBLE f = {};
+        WAVEFORMATEXTENSIBLE f{};
         f.Format.wFormatTag = 0x00FF;
         f.Format.nChannels = 1;
         f.Format.nSamplesPerSec = 24000;
         f.Format.nAvgBytesPerSec = 8000;
         Expect(StreamInfo::AudioFormatText(Wave(Tag(0x00FF), f, false)), L"AAC · 24 kHz · mono · 64 kb/s", "AAC");
-        AM_MEDIA_TYPE type = {};
+        AM_MEDIA_TYPE type{};
         type.majortype = MEDIATYPE_Audio;
         type.subtype = Tag(0x575A5958); // "XYZW"
         Expect(StreamInfo::AudioFormatText(type), L"XYZW", "fourcc");
     }
     // LAV Splitter's own subtypes for FLAC and Blu-ray PCM.
     {
-        static constexpr GUID flac = {0x1541c5c0, 0xcddf, 0x477d, {0xbc, 0x0a, 0x86, 0xf8, 0xae, 0x7f, 0x83, 0x54}};
-        static constexpr GUID bluray = {0x949f97fd, 0x56f6, 0x4527, {0xb4, 0xae, 0xdd, 0xeb, 0x37, 0x5a, 0xb8, 0x0f}};
-        WAVEFORMATEXTENSIBLE f = {};
+        static constexpr GUID flac{0x1541c5c0, 0xcddf, 0x477d, {0xbc, 0x0a, 0x86, 0xf8, 0xae, 0x7f, 0x83, 0x54}};
+        static constexpr GUID bluray{0x949f97fd, 0x56f6, 0x4527, {0xb4, 0xae, 0xdd, 0xeb, 0x37, 0x5a, 0xb8, 0x0f}};
+        WAVEFORMATEXTENSIBLE f{};
         f.Format.wFormatTag = WAVE_FORMAT_PCM;
         f.Format.nChannels = 6;
         f.Format.nSamplesPerSec = 48000;
@@ -154,20 +162,22 @@ int main()
     Expect(StreamInfo::Rate(640'000), L"640 kb/s", "kb/s");
     // A splitter's stated video bitrate.
     {
-        VIDEOINFOHEADER2 vih = {};
-        vih.dwBitRate = 23'410'000;
-        AM_MEDIA_TYPE type = {};
+        VIDEOINFOHEADER2 vih{};
+        vih.dwBitRate = 23'410'000U;
+        AM_MEDIA_TYPE type{};
         type.formattype = FORMAT_VideoInfo2;
         type.pbFormat = reinterpret_cast<BYTE*>(&vih);
         type.cbFormat = sizeof(vih);
         if (StreamInfo::VideoBitrate(type) != 23'410'000)
         {
             std::fprintf(stderr, "FAIL video bitrate\n");
-            failures++;
+            ++failures;
         }
     }
     if (failures)
+    {
         return 1;
+    }
     std::printf("PASS stream info text\n");
     return 0;
 }

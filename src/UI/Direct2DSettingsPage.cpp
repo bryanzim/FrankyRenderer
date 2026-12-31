@@ -1,28 +1,34 @@
-#include "UI/Direct2DSettingsPage.h"
-#include "Settings/LiveSettings.h"
-
 // Whether the renderer behind the page is part of a filter graph. A player
 // opening the settings without a video creates a renderer outside any graph.
-static bool InGraph(IPlaceboSettings* config)
+
+#include "UI/Direct2DSettingsPage.h"
+
+#include "Settings/LiveSettings.h"
+
+[[nodiscard]] static bool InGraph(IPlaceboSettings* const config)
 {
-    IBaseFilter* filter = nullptr;
-    FILTER_INFO info = {};
-    const bool joined = config && SUCCEEDED(config->QueryInterface(IID_PPV_ARGS(&filter))) &&
-                        SUCCEEDED(filter->QueryFilterInfo(&info)) && info.pGraph;
+    IBaseFilter* filter{nullptr};
+    FILTER_INFO info{};
+    const bool joined{config && SUCCEEDED(config->QueryInterface(IID_PPV_ARGS(&filter))) &&
+                      SUCCEEDED(filter->QueryFilterInfo(&info)) && info.pGraph};
     if (info.pGraph)
+    {
         info.pGraph->Release();
+    }
     if (filter)
+    {
         filter->Release();
+    }
     return joined;
 }
 
-Direct2DSettingsPage::Direct2DSettingsPage(IUnknown* outer, HRESULT* hr)
+Direct2DSettingsPage::Direct2DSettingsPage(IUnknown* const outer, HRESULT* hr)
     : CBasePropertyPage(NAME("FrankyRenderer Settings"), outer, 116, 216)
 {
     *hr = S_OK;
 }
 
-HRESULT Direct2DSettingsPage::OnConnect(IUnknown* object)
+HRESULT Direct2DSettingsPage::OnConnect(IUnknown* const object)
 {
     return object->QueryInterface(IID_PPV_ARGS(&config));
 }
@@ -40,17 +46,23 @@ HRESULT Direct2DSettingsPage::OnDisconnect()
 HRESULT Direct2DSettingsPage::OnActivate()
 {
     if (!config)
+    {
         return E_UNEXPECTED;
-    auto hr = config->GetSettings(&draft);
+    }
+    auto hr{config->GetSettings(&draft)};
     if (FAILED(hr))
+    {
         return hr;
-    hr =
-        PrepareDisplaySettings(draft, DisplayProfiles::Connected(), MonitorFromWindow(m_Dlg, MONITOR_DEFAULTTONEAREST));
+    }
+    hr = PrepareDisplaySettings(
+        draft, DisplayProfiles::Connected(), ::MonitorFromWindow(m_Dlg, MONITOR_DEFAULTTONEAREST));
     if (FAILED(hr))
+    {
         return hr;
+    }
     LiveSettings::Attach(m_Dlg, config, [this] { return OnApplyChanges(); });
     RECT bounds;
-    GetClientRect(m_Dlg, &bounds);
+    ::GetClientRect(m_Dlg, &bounds);
     preferredSize = {bounds.right - bounds.left, bounds.bottom - bounds.top};
     view = Direct2DSettingsHost::Create(
         m_Dlg,
@@ -60,12 +72,15 @@ HRESULT Direct2DSettingsPage::OnActivate()
         [this](const PlaceboSettings& next)
         {
             LiveSettings::RememberDisplay(m_Dlg, next);
-            const auto result = config->SetSettings(&next);
+            auto applied{next};
+            auto result{config->SetSettings(&applied)};
             if (SUCCEEDED(result))
             {
                 m_bDirty = FALSE;
                 if (m_pPageSite)
+                {
                     m_pPageSite->OnStatusChange(PROPPAGESTATUS_CLEAN);
+                }
             }
             return result;
         },
@@ -74,16 +89,18 @@ HRESULT Direct2DSettingsPage::OnActivate()
     if (view)
     {
         frame.BeginOpening(m_Dlg);
-        PostMessageW(m_Dlg, WM_APP + 304, 0, 0);
+        ::PostMessageW(m_Dlg, WM_APP + 304, 0, 0);
         if (InGraph(config))
-            SetTimer(m_Dlg, GraphTimer, 500, nullptr);
+        {
+            ::SetTimer(m_Dlg, GraphTimer, 500, nullptr);
+        }
     }
     return view ? S_OK : E_FAIL;
 }
 
 HRESULT Direct2DSettingsPage::OnDeactivate()
 {
-    KillTimer(m_Dlg, GraphTimer);
+    ::KillTimer(m_Dlg, GraphTimer);
     frame.Detach();
     Direct2DSettingsHost::Destroy(view);
     view = nullptr;
@@ -93,43 +110,53 @@ HRESULT Direct2DSettingsPage::OnDeactivate()
 HRESULT Direct2DSettingsPage::OnApplyChanges()
 {
     if (!config)
+    {
         return E_UNEXPECTED;
+    }
     // The menu may show a profile on top; the renderer keeps the normal settings.
-    PlaceboSettings normal = draft;
+    PlaceboSettings normal{draft};
     if (view)
+    {
         Direct2DSettingsHost::Save(view, &normal);
-    auto hr = ValidateSettings(normal);
+    }
+    auto hr{ValidateSettings(normal)};
     if (FAILED(hr))
+    {
         return hr;
+    }
     LiveSettings::RememberDisplay(m_Dlg, normal);
     hr = config->SetSettings(&normal);
     if (SUCCEEDED(hr))
+    {
         m_bDirty = FALSE;
+    }
     return hr;
 }
 
-INT_PTR Direct2DSettingsPage::OnReceiveMessage(HWND h, UINT msg, WPARAM w, LPARAM l)
+INT_PTR Direct2DSettingsPage::OnReceiveMessage(const HWND h, const UINT msg, const WPARAM w, const LPARAM l)
 {
-    if (msg == WM_APP + 302)
+    if (msg == WM_APP + 302U)
     {
         m_bDirty = TRUE;
         if (m_pPageSite)
+        {
             m_pPageSite->OnStatusChange(PROPPAGESTATUS_DIRTY);
+        }
         return TRUE;
     }
-    if (msg == WM_SIZE && view)
+    if ((msg == WM_SIZE) && view)
     {
         RECT bounds;
-        GetClientRect(h, &bounds);
+        ::GetClientRect(h, &bounds);
         Direct2DSettingsHost::Resize(view, bounds);
         return TRUE;
     }
-    if (msg == WM_SETFOCUS && view)
+    if ((msg == WM_SETFOCUS) && view)
     {
-        SetFocus(view);
+        ::SetFocus(view);
         return TRUE;
     }
-    if (msg == WM_APP + 304)
+    if (msg == WM_APP + 304U)
     {
         frame.Attach(m_Dlg, preferredSize);
         frame.FinishOpening();
@@ -137,13 +164,17 @@ INT_PTR Direct2DSettingsPage::OnReceiveMessage(HWND h, UINT msg, WPARAM w, LPARA
     }
     // The player stays usable while the menu is open. Once it opens another
     // file or closes, this renderer leaves its graph; close its menu too.
-    if (msg == WM_TIMER && w == GraphTimer)
+    if ((msg == WM_TIMER) && (w == GraphTimer))
     {
         if (!InGraph(config))
+        {
             frame.Close();
+        }
         return TRUE;
     }
-    if (msg == WM_WINDOWPOSCHANGED || msg == WM_SHOWWINDOW)
+    if ((msg == WM_WINDOWPOSCHANGED) || (msg == WM_SHOWWINDOW))
+    {
         frame.Refresh();
+    }
     return CBasePropertyPage::OnReceiveMessage(h, msg, w, l);
 }

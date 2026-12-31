@@ -1,5 +1,5 @@
 {
-  "commit": "4921c6796620a13c2c03266f368d59d354a67b72",
+  "commit": "0b844fb9f17e51a7efb7644dae166e7dc558e768",
   "files": [
     {
       "path": "portable_config/shaders/AMD/AMD_CAS_scl_RT.glsl",
@@ -46,7 +46,7 @@
     {
       "path": "portable_config/shaders/DPID/DPID_RT.glsl",
       "file": "DPID_RT.glsl",
-      "sha256": "fddf66b3a1665e3a5e20ad8cdaa21476a763a8456c2023e2b916d6505631a55b",
+      "sha256": "ff96aad1c6c5543e7c7e4c2bec3cf6830c044b1dd8e98b0c8a9a96bd1e714ad9",
       "size": 4016
     },
     {

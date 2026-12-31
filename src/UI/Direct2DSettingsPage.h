@@ -1,23 +1,24 @@
 #pragma once
+
 #include "Renderer/Filter.h"
-#include "UI/Direct2DSettingsHost.h"
 #include "UI/Direct2DFrame.h"
+#include "UI/Direct2DSettingsHost.h"
 
 class Direct2DSettingsPage final : public CBasePropertyPage
 {
-    IPlaceboSettings* config = nullptr;
+    IPlaceboSettings* config{nullptr};
     PlaceboSettings draft;
-    HWND view = nullptr;
+    HWND view{nullptr};
     Direct2DFrame frame;
-    SIZE preferredSize = {};
-    static constexpr UINT_PTR GraphTimer = 0x7f20;
+    SIZE preferredSize{};
+    static constexpr UINT_PTR GraphTimer{0x7f20U};
 
   public:
-    Direct2DSettingsPage(IUnknown* outer, HRESULT* hr);
-    HRESULT OnConnect(IUnknown*) override;
-    HRESULT OnDisconnect() override;
-    HRESULT OnActivate() override;
-    HRESULT OnDeactivate() override;
-    HRESULT OnApplyChanges() override;
-    INT_PTR OnReceiveMessage(HWND, UINT, WPARAM, LPARAM) override;
+    Direct2DSettingsPage(IUnknown* const outer, HRESULT* hr);
+    [[nodiscard]] HRESULT OnConnect(IUnknown* const object) override;
+    [[nodiscard]] HRESULT OnDisconnect() override;
+    [[nodiscard]] HRESULT OnActivate() override;
+    [[nodiscard]] HRESULT OnDeactivate() override;
+    [[nodiscard]] HRESULT OnApplyChanges() override;
+    [[nodiscard]] INT_PTR OnReceiveMessage(const HWND h, const UINT msg, const WPARAM w, const LPARAM l) override;
 };

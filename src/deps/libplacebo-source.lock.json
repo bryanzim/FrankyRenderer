@@ -1,7 +1,10 @@
 {
   "version": "7.387.0",
   "api": 387,
-  "commit": "29a56f9290bacc3f7c6bd899ac7a64ec4e68c8e2",
-  "url": "https://codeload.github.com/haasn/libplacebo/tar.gz/29a56f9290bacc3f7c6bd899ac7a64ec4e68c8e2",
-  "sha256": "fb56e64c71e0d1c36251a783dc7aed79a58910d3e66e89e665616e5f52c6e6d2"
+  "repository": "https://github.com/bryanzim/libplacebo",
+  "branch": "franky",
+  "commit": "82a60c4fe179f6caccea57c77f7ba137479dfd28",
+  "url": "https://codeload.github.com/bryanzim/libplacebo/tar.gz/82a60c4fe179f6caccea57c77f7ba137479dfd28",
+  "sha256": "557ee0d4b4ab52c5057d62362a0981d0fcf4fe6e7d7ae745509f9ad68db9dc2b",
+  "patches_applied": true
 }

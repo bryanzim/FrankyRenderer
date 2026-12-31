@@ -2,7 +2,10 @@
 // The fixed order of the Ctrl+J statistics. The rows are written where their
 // values are known; this sorts the finished text into its sections and order.
 // A row the table does not name stays in its section, after the row before it.
+
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -15,7 +18,7 @@ struct Place
 };
 
 // from: the section the row is written in; to: where it is shown.
-inline constexpr Place Table[] = {
+inline constexpr std::array<Place, 42U> Table{{
     {L"Display", L"Signal", L"Display"},
     {L"Display", L"Output", L"Display"},
     {L"Display", L"Window", L"Display"},
@@ -58,33 +61,35 @@ inline constexpr Place Table[] = {
     {L"Video", L"Clock", L"Performance"},
     {L"Performance", L"DXGI timing", L"Performance"},
     {L"Performance", L"Drops", L"Performance"},
-};
+}};
 
-inline constexpr const wchar_t* Sections[] = {L"Display", L"Video", L"Audio", L"Processing", L"Performance"};
+inline constexpr std::array<const wchar_t*, 5U> Sections{L"Display", L"Video", L"Audio", L"Processing", L"Performance"};
 
 // Statistics markup: "\x01Title" starts a section, "label\tvalue" is a row;
 // a line without a label (or without a tab) belongs to the row before it.
-inline std::wstring Arrange(const std::wstring& text)
+[[nodiscard]] inline std::wstring Arrange(const std::wstring& text)
 {
     struct Item
     {
         std::wstring section, lines;
-        double rank = 0;
+        double rank{0};
     };
 
     std::vector<std::wstring> seen; // sections in their written order
     std::vector<Item> items;
     std::wstring section;
-    double previous = -1;
-    bool open = false; // a row of this section takes following lines
-    for (size_t at = 0; at <= text.size();)
+    double previous{-1};
+    bool open{false}; // a row of this section takes following lines
+    for (std::size_t at{0U}; at <= text.size();)
     {
-        auto end = text.find(L'\n', at);
+        auto end{text.find(L'\n', at)};
         if (end == std::wstring::npos)
+        {
             end = text.size();
-        const auto line = text.substr(at, end - at);
-        at = end + 1;
-        if (!line.empty() && line[0] == L'\x01')
+        }
+        const auto line{text.substr(at, end - at)};
+        at = end + 1U;
+        if (!line.empty() && (line[0] == L'\x01'))
         {
             section = line.substr(1);
             seen.push_back(section);
@@ -93,48 +98,69 @@ inline std::wstring Arrange(const std::wstring& text)
             continue;
         }
         if (line.empty())
+        {
             continue;
-        const auto tab = line.find(L'\t');
-        const auto label = tab == std::wstring::npos ? std::wstring() : line.substr(0, tab);
+        }
+        const auto tab{line.find(L'\t')};
+        auto label{tab == std::wstring::npos ? std::wstring() : line.substr(0, tab)};
         if (label.empty() && open)
         {
             items.back().lines += L"\n" + line;
             continue;
         }
         Item item{section, line, previous + 1e-3};
-        for (size_t i = 0; i < std::size(Table); ++i)
-            if (section == Table[i].from && label == Table[i].label)
+        for (std::size_t i{0U}; i < std::size(Table); ++i)
+        {
+            if ((section == Table[i].from) && (label == Table[i].label))
             {
                 item.section = Table[i].to;
-                item.rank = double(i);
+                item.rank = static_cast<double>(i);
                 break;
             }
+        }
         previous = item.rank;
         items.push_back(std::move(item));
         open = true;
     }
     std::vector<std::wstring> order(std::begin(Sections), std::end(Sections));
     for (const auto& name : seen)
+    {
         if (std::find(order.begin(), order.end(), name) == order.end())
+        {
             order.push_back(name);
+        }
+    }
     std::wstring out;
     // Lines before the first heading stay first.
     for (const auto& item : items)
+    {
         if (item.section.empty())
+        {
             out += (out.empty() ? L"" : L"\n") + item.lines;
+        }
+    }
     for (const auto& name : order)
     {
         std::vector<const Item*> rows;
-        for (const auto& item : items)
+        for (auto& item : items)
+        {
             if (item.section == name)
+            {
                 rows.push_back(&item);
-        const bool written = std::find(seen.begin(), seen.end(), name) != seen.end();
+            }
+        }
+        const bool written{std::find(seen.begin(), seen.end(), name) != seen.end()};
         if (!written && rows.empty())
+        {
             continue;
-        std::stable_sort(rows.begin(), rows.end(), [](const Item* a, const Item* b) { return a->rank < b->rank; });
+        }
+        std::stable_sort(
+            rows.begin(), rows.end(), [](const Item* const a, const Item* const b) { return a->rank < b->rank; });
         out += (out.empty() ? L"" : L"\n") + std::wstring(1, L'\x01') + name;
         for (const auto* row : rows)
+        {
             out += L"\n" + row->lines;
+        }
     }
     return out;
 }

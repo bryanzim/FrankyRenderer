@@ -1,5 +1,7 @@
 #pragma once
+
 #include <cstddef>
+
 enum class PixelFormat
 {
     NV12,
@@ -52,13 +54,13 @@ enum class PixelPacking
 
 struct PixelLayout
 {
-    const char* name = "";
-    PixelPacking packing = PixelPacking::SemiPlanar;
-    int planes = 2, chromaX = 1, chromaY = 1, bytes = 1, depth = 8, shift = 0;
-    bool vu = false, rgb = false, alpha = false;
-    int channels = 0;
+    const char* name{""};
+    PixelPacking packing{PixelPacking::SemiPlanar};
+    int planes{2}, chromaX{1}, chromaY{1}, bytes{1}, depth{8}, shift{0};
+    bool vu{false}, rgb{false}, alpha{false};
+    int channels{0};
 };
 
-PixelLayout Layout(PixelFormat format);
-int MinimumStride(PixelFormat format, int width);
-size_t ImageBytes(PixelFormat format, int stride, int height);
+[[nodiscard]] PixelLayout Layout(const PixelFormat format);
+[[nodiscard]] int MinimumStride(const PixelFormat format, const int width);
+[[nodiscard]] std::size_t ImageBytes(const PixelFormat format, const int stride, const int height);

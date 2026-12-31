@@ -1,9 +1,9 @@
-"""Build the pinned upstream libplacebo locally; do not install/register a renderer.
+"""Build the pinned libplacebo fork locally; do not install/register a renderer.
 
-Requires Windows x64 and CPython 3.14. Compiler packages and Python wheels are
+Requires Windows x64 and CPython 3.15 or later. Compiler packages and Python wheels are
 verified against checked-in SHA-256 locks. No global toolchain is modified.
-The patches in deps/patches/libplacebo are applied to the verified source, in
-name order; each must apply exactly or the build stops.
+The fork already contains the renderer patches. The files in
+deps/patches/libplacebo remain for license shipping.
 """
 
 import ctypes
@@ -88,14 +88,15 @@ def short_path(path):
 
 
 def main():
-    if sys.platform != "win32" or sys.version_info[:2] != (3, 14):
-        raise RuntimeError("The pinned libplacebo build tools require Windows x64 and CPython 3.14")
+    if sys.platform != "win32" or sys.version_info < (3, 15):
+        raise RuntimeError("The pinned libplacebo build tools require Windows x64 and CPython 3.15 or later")
     lock_paths = [ROOT / "deps" / name for name in (
         "libplacebo-source.lock.json", "libplacebo-build.lock.json", "libplacebo-python.lock.json")]
     source, tools, wheels = [json.loads(p.read_text()) for p in lock_paths]
-    patches = sorted(PATCHES.glob("*.patch"))
+    patches = [] if source.get("patches_applied") else sorted(PATCHES.glob("*.patch"))
     key = hashlib.sha256(b"".join(p.read_bytes() for p in lock_paths + patches)
                          + (ROOT / "deps" / "packages.lock.json").read_bytes()
+                         + (ROOT / "deps" / "runtime-sources.lock.json").read_bytes()
                          + Path(__file__).read_bytes()).hexdigest()
     WORK.mkdir(parents=True, exist_ok=True)
     stage = WORK / "stage"
@@ -121,13 +122,22 @@ def main():
     wheel_cache = WORK / "wheels"
     wheel_cache.mkdir(exist_ok=True)
     requirements = []
+    abi = f"cp{sys.version_info.major}{sys.version_info.minor}"
     for item in wheels:
+        filename = item["filename"]
+        sha256 = item["sha256"]
+        if item["name"] == "markupsafe":
+            filename = f"markupsafe-{item['version']}-{abi}-{abi}-win_amd64.whl"
+            if filename != item["filename"]:
+                raise RuntimeError(
+                    "The locked MarkupSafe wheel is for CPython 3.15; add a hash-locked wheel for " + abi
+                )
         release = json.load(urllib.request.urlopen(
             f"https://pypi.org/pypi/{item['name']}/{item['version']}/json", timeout=60))
-        match = next(p for p in release["urls"] if p["filename"] == item["filename"])
-        path = cached(match["url"], item["sha256"], item["filename"])
+        match = next(p for p in release["urls"] if p["filename"] == filename)
+        path = cached(match["url"], sha256, filename)
         shutil.copy2(path, wheel_cache / path.name)
-        requirements.append(f"{item['name']}=={item['version']} --hash=sha256:{item['sha256']}")
+        requirements.append(f"{item['name']}=={item['version']} --hash=sha256:{sha256}")
     requirement_file = WORK / "python-requirements.txt"
     requirement_file.write_text("\n".join(requirements) + "\n")
     subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--no-index",
@@ -184,7 +194,10 @@ def deploy(stage, source):
     for patch in sorted(PATCHES.glob("*.patch")):
         (notices / "patches").mkdir(exist_ok=True)
         shutil.copy2(patch, notices / "patches" / patch.name)
-    shutil.copy2(WORK / "toolchain/ucrt64/share/licenses/xxhash/LICENSE", notices / "xxhash-LICENSE")
+    xxhash_license = SDK / "share" / "licenses" / "xxhash" / "LICENSE"
+    if not xxhash_license.is_file():
+        xxhash_license = WORK / "toolchain/ucrt64/share/licenses/xxhash/LICENSE"
+    shutil.copy2(xxhash_license, notices / "xxhash-LICENSE")
     shutil.copy2(WORK / "python-tools/glad2-2.0.8.dist-info/LICENSE", notices / "glad-LICENSE")
 
 

@@ -1,7 +1,13 @@
 #pragma once
-#include <windows.h>
+
+#ifdef _WIN32
+#include <Windows.h>
 #include <unknwn.h>
+#endif
+
+#include <array>
 #include <cstdint>
+
 enum class SourceSignal : unsigned
 {
     SDR,
@@ -13,19 +19,19 @@ enum class SourceSignal : unsigned
 
 struct PlaceboDiagnostics
 {
-    unsigned size = sizeof(PlaceboDiagnostics);
-    BOOL haveVideo = FALSE, directGpu = FALSE;
-    int width = 0, height = 0, bitDepth = 0, deinterlacing = 0;
-    SourceSignal signal = SourceSignal::SDR;
-    char pixelFormat[32] = {};
-    float sourcePeak = 0, scenePeak = 0;
-    uint64_t frames = 0;
-    HRESULT result = S_OK;
-    int outputTextureFormat = 0;
-    BOOL smoothMotion = FALSE;
-    float displayHz = 0;
-    int outputLevels = 0, ditherDepth = 0;
-    int sharpenState = 0;
+    unsigned size{sizeof(PlaceboDiagnostics)};
+    BOOL haveVideo{FALSE}, directGpu{FALSE};
+    int width{0}, height{0}, bitDepth{0}, deinterlacing{0};
+    SourceSignal signal{SourceSignal::SDR};
+    std::array<char, 32U> pixelFormat{};
+    float sourcePeak{0}, scenePeak{0};
+    std::uint64_t frames{0U};
+    HRESULT result{S_OK};
+    int outputTextureFormat{0};
+    BOOL smoothMotion{FALSE};
+    float displayHz{0};
+    int outputLevels{0}, ditherDepth{0};
+    int sharpenState{0};
 };
 
 interface __declspec(uuid("87179598-ABF6-43F8-8D02-226AC504AB27")) IPlaceboDiagnostics : public IUnknown

@@ -1,26 +1,35 @@
 #pragma once
-#include <windows.h>
-#include <mutex>
-#include <vector>
-#include <algorithm>
-#include "Settings/Shortcuts.h"
 
 // Thread-local message hooks only in this process, never a global keyboard hook.
 // Consume the renderer's shortcuts (Ctrl+J and those assigned on the Shortcuts
 // page) before the host's accelerator handling, and post them to the renderer
 // window. No renderer pointers are retained by the hook callback.
+
+#include "Settings/Shortcuts.h"
+
+#ifdef _WIN32
+#include <Windows.h>
+#endif
+
+#include <algorithm>
+#include <mutex>
+#include <vector>
+
 namespace StatisticsKey
 {
 // wParam: a Shortcuts::Action, Count + a custom entry, or a profile key
 // (Shortcuts::FindAny).
-inline constexpr UINT ActionMessage = WM_APP + 0x4b1;
+inline constexpr UINT ActionMessage{WM_APP + 0x4b1U};
 
 // The renderer action for a key message with the given modifiers, or -1.
-inline int ActionFor(UINT message, WPARAM key, bool control, bool alt, bool shift)
+[[nodiscard]] inline int
+ActionFor(const UINT message, const WPARAM key, const bool control, const bool alt, const bool shift)
 {
-    if ((message != WM_KEYDOWN && message != WM_SYSKEYDOWN) || Shortcuts::ModifierKey(UINT(key)))
+    if (((message != WM_KEYDOWN) && (message != WM_SYSKEYDOWN)) || Shortcuts::ModifierKey(static_cast<UINT>(key)))
+    {
         return -1;
-    return Shortcuts::FindAny(Shortcuts::Combo(UINT(key), control, alt, shift));
+    }
+    return Shortcuts::FindAny(Shortcuts::Combo(static_cast<UINT>(key), control, alt, shift));
 }
 
 struct Entry
@@ -43,126 +52,159 @@ inline std::vector<Hook> hooks;
 // belong to the filter graph's thread, where the player would stay disabled.
 // Set by the renderer; called from the player's message loop.
 inline void (*openSettings)(HWND video) = nullptr;
-inline HWND settingsVideo = nullptr;
+inline HWND settingsVideo{nullptr};
 
-inline UINT SettingsMessage()
+[[nodiscard]] inline UINT SettingsMessage()
 {
-    static const UINT message = RegisterWindowMessageW(L"FrankyRenderer.OpenSettings");
+    static const UINT message{::RegisterWindowMessageW(L"FrankyRenderer.OpenSettings")};
     return message;
 }
 
 // Asks the player's thread to open the settings for this video window.
-inline void RequestSettings(HWND video)
+inline void RequestSettings(const HWND video)
 {
-    PostMessageW(GetAncestor(video, GA_ROOT), SettingsMessage(), reinterpret_cast<WPARAM>(video), 0);
+    ::PostMessageW(::GetAncestor(video, GA_ROOT), SettingsMessage(), reinterpret_cast<WPARAM>(video), 0U);
 }
 
-inline void CALLBACK SettingsTimer(HWND, UINT, UINT_PTR id, DWORD)
+inline void CALLBACK SettingsTimer([[maybe_unused]] const HWND window,
+                                   [[maybe_unused]] const UINT msg,
+                                   const UINT_PTR id,
+                                   [[maybe_unused]] const DWORD time)
 {
-    KillTimer(nullptr, id);
-    HWND video = nullptr;
+    ::KillTimer(nullptr, id);
+    HWND video{nullptr};
     {
         std::lock_guard guard(lock);
         std::swap(video, settingsVideo);
     }
     if (video && openSettings)
+    {
         openSettings(video);
+    }
 }
 
 // Leaves the hook before the window opens: its message loop runs until it closes.
-inline bool HandleSettings(MSG& message)
+[[nodiscard]] inline bool HandleSettings(MSG& message)
 {
     if (message.message != SettingsMessage())
+    {
         return false;
-    const HWND video = reinterpret_cast<HWND>(message.wParam);
+    }
+    const HWND video{reinterpret_cast<HWND>(message.wParam)};
     std::lock_guard guard(lock);
-    if (std::any_of(windows.begin(),
-                    windows.end(),
-                    [&](const Entry& e) { return e.window == video && e.thread == GetCurrentThreadId(); }) &&
-        (settingsVideo || SetTimer(nullptr, 0, USER_TIMER_MINIMUM, SettingsTimer)))
+    if ((std::any_of(windows.begin(),
+                     windows.end(),
+                     [&](Entry& e) { return (e.window == video) && (e.thread == ::GetCurrentThreadId()); })) &&
+        (settingsVideo || ::SetTimer(nullptr, 0, USER_TIMER_MINIMUM, SettingsTimer)))
+    {
         settingsVideo = video;
+    }
     message.message = WM_NULL;
-    message.wParam = message.lParam = 0;
+    message.wParam = message.lParam = 0U;
     return true;
 }
 
-inline bool Handle(MSG& message, bool control, bool alt, bool shift, HWND foreground)
+inline bool Handle(MSG& message, const bool control, const bool alt, const bool shift, const HWND foreground)
 {
-    if (message.message != WM_KEYDOWN && message.message != WM_SYSKEYDOWN)
+    if ((message.message != WM_KEYDOWN) && (message.message != WM_SYSKEYDOWN))
+    {
         return false;
-    HWND target = nullptr;
+    }
+    HWND target{nullptr};
     {
         std::lock_guard guard(lock);
         for (const auto& entry : windows)
-            if (entry.thread == GetCurrentThreadId() && GetAncestor(entry.window, GA_ROOT) == foreground)
+        {
+            if ((entry.thread == ::GetCurrentThreadId()) && (::GetAncestor(entry.window, GA_ROOT) == foreground))
             {
                 target = entry.window;
                 break;
             }
+        }
     }
     if (!target)
+    {
         return false;
+    }
     // Only now read the assignments: most key presses belong to other windows.
-    const int action = ActionFor(message.message, message.wParam, control, alt, shift);
+    const int action{ActionFor(message.message, message.wParam, control, alt, shift)};
     if (action < 0)
+    {
         return false;
-    if (!(message.lParam & (1LL << 30)))
-        PostMessageW(target, ActionMessage, WPARAM(action), 0);
+    }
+    if (!(message.lParam & (1LL << 30U)))
+    {
+        ::PostMessageW(target, ActionMessage, static_cast<WPARAM>(action), 0U);
+    }
     message.message = WM_NULL;
-    message.wParam = message.lParam = 0;
+    message.wParam = message.lParam = 0U;
     return true;
 }
 
-inline LRESULT CALLBACK Procedure(int code, WPARAM w, LPARAM l)
+inline LRESULT CALLBACK Procedure(const int code, const WPARAM w, const LPARAM l)
 {
-    if (code >= 0 && w == PM_REMOVE && !HandleSettings(*reinterpret_cast<MSG*>(l)))
+    if ((code >= 0) && (w == PM_REMOVE) && (!HandleSettings(*reinterpret_cast<MSG*>(l))))
+    {
         Handle(*reinterpret_cast<MSG*>(l),
-               !!(GetKeyState(VK_CONTROL) & 0x8000),
-               !!(GetKeyState(VK_MENU) & 0x8000),
-               !!(GetKeyState(VK_SHIFT) & 0x8000),
-               GetAncestor(GetForegroundWindow(), GA_ROOT));
+               !!(::GetKeyState(VK_CONTROL) & 0x8000),
+               !!(::GetKeyState(VK_MENU) & 0x8000),
+               !!(::GetKeyState(VK_SHIFT) & 0x8000),
+               ::GetAncestor(::GetForegroundWindow(), GA_ROOT));
+    }
     return CallNextHookEx(nullptr, code, w, l);
 }
 
-inline void Detach(HWND window)
+inline void Detach(const HWND window)
 {
     std::lock_guard guard(lock);
-    windows.erase(std::remove_if(windows.begin(), windows.end(), [&](const Entry& e) { return e.window == window; }),
+    windows.erase(std::remove_if(windows.begin(), windows.end(), [&](Entry& e) { return e.window == window; }),
                   windows.end());
-    for (auto it = hooks.begin(); it != hooks.end();)
-        if (std::none_of(windows.begin(), windows.end(), [&](const Entry& e) { return e.thread == it->thread; }))
+    for (auto it{hooks.begin()}; it != hooks.end();)
+    {
+        if (std::none_of(windows.begin(), windows.end(), [&](Entry& e) { return e.thread == it->thread; }))
         {
-            UnhookWindowsHookEx(it->handle);
+            ::UnhookWindowsHookEx(it->handle);
             it = hooks.erase(it);
         }
         else
+        {
             ++it;
+        }
+    }
 }
 
-inline void Attach(HWND window)
+inline void Attach(const HWND window)
 {
-    const HWND root = GetAncestor(window, GA_ROOT);
-    DWORD process = 0;
-    DWORD thread = GetWindowThreadProcessId(root, &process);
-    if (!thread || process != GetCurrentProcessId())
-        return;
-    std::lock_guard guard(lock);
-    for (const auto& entry : windows)
-        if (entry.window == window && entry.thread == thread)
-            return;
-    windows.erase(std::remove_if(windows.begin(), windows.end(), [&](const Entry& e) { return e.window == window; }),
-                  windows.end());
-    if (std::none_of(hooks.begin(), hooks.end(), [&](const Hook& h) { return h.thread == thread; }))
+    const HWND root{::GetAncestor(window, GA_ROOT)};
+    DWORD process{0U};
+    const DWORD thread{::GetWindowThreadProcessId(root, &process)};
+    if (!thread || (process != ::GetCurrentProcessId()))
     {
-        HMODULE module = nullptr;
-        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                           reinterpret_cast<LPCWSTR>(&Procedure),
-                           &module);
-        HHOOK hook = SetWindowsHookExW(WH_GETMESSAGE, Procedure, module, thread);
-        if (!hook)
+        return;
+    }
+    std::lock_guard guard(lock);
+    for (auto& entry : windows)
+    {
+        if ((entry.window == window) && (entry.thread == thread))
+        {
             return;
+        }
+    }
+    windows.erase(std::remove_if(windows.begin(), windows.end(), [&](Entry& e) { return e.window == window; }),
+                  windows.end());
+    if (std::none_of(hooks.begin(), hooks.end(), [&](Hook& h) { return h.thread == thread; }))
+    {
+        HMODULE module{nullptr};
+        ::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                             reinterpret_cast<LPCWSTR>(&Procedure),
+                             &module);
+        const HHOOK hook{::SetWindowsHookExW(WH_GETMESSAGE, Procedure, module, thread)};
+        if (!hook)
+        {
+            return;
+        }
         hooks.push_back({thread, hook});
     }
     windows.push_back({window, thread});
 }
-}
+} // namespace StatisticsKey

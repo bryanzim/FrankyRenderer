@@ -35,6 +35,7 @@ FILTER_FLAGS = (
     'eos', 'yadif', 'force-bff', 'motion', 'sharpen', 'measure', 'startup',
     'mpcbe-owner', 'rtx', 'rtx-hdr', 'focus', 'mixed-weave', 'mixed-order', 'field-duration', 'frame-step', 'sparse',
     'hiccup', 'small-queues', 'queue-change', 'profile-key', 'control', 'hdr-source', 'still', 'dvd',
+    'snapshot',
 )
 
 
@@ -102,6 +103,8 @@ def main():
     parser.add_argument('--slot', type=int, help=argparse.SUPPRESS)
     parser.add_argument('--sanitize', action='store_true',
                         help='use the AddressSanitizer builds in build/asan (Tools/run_sanitized_checks.py)')
+    parser.add_argument('--bin-dir', metavar='DIR',
+                        help='native test folder; default build/bin. CTest passes the CMake output folder')
     for flag in FILTER_FLAGS:
         parser.add_argument('--' + flag, action='store_true')
     options = parser.parse_args()
@@ -176,24 +179,31 @@ def main():
         playing += ['--still-in', str(folder / 'plain.bin')]
     if options.test != 'test_filter' and (forwarded or options.package):
         parser.error('Playback and --package options require the default test_filter target.')
-    executable = ROOT / 'build' / 'bin' / (options.test + '.exe')
-    if options.test == 'test_track_restart':
+    bin_dir = pathlib.Path(options.bin_dir).resolve() if options.bin_dir else ROOT / 'build' / 'bin'
+    executable = bin_dir / (options.test + '.exe')
+    if not options.bin_dir and options.test == 'test_track_restart':
         executable = ROOT / 'build' / 'track-restart' / 'test_track_restart.exe'
     if options.sanitize and options.test not in ('test_filter', 'test_file_playback'):
         executable = ROOT / 'build' / 'asan' / 'bin' / (options.test + '.exe')
+    if options.bin_dir and options.sanitize:
+        parser.error('--sanitize uses the src/build/asan layout, not --bin-dir.')
     if not executable.is_file():
         parser.error(f'Build {options.test}.exe before running it.')
     if options.package:
         forwarded += ['--dll', str(ROOT.parent / 'dist' / 'FrankyRenderer.ax')]
-    if options.sanitize and options.test in ('test_filter', 'test_file_playback'):
+    elif options.sanitize and options.test in ('test_filter', 'test_file_playback'):
         forwarded += ['--dll', str(ROOT / 'build' / 'asan' / 'bin' / 'FrankyRenderer.ax')]
+    elif options.bin_dir and options.test in ('test_filter', 'test_file_playback'):
+        forwarded += ['--dll', str(bin_dir / 'FrankyRenderer.ax')]
     forwarded += playing
     if options.sanitize and not (ROOT / 'build' / 'asan' / 'bin' / 'FrankyRenderer.ax').is_file():
         parser.error('Build the AddressSanitizer files first (Tools/run_sanitized_checks.py).')
     ctypes.windll.kernel32.SetErrorMode(0x8003)
     key = r'Software\PlaceboRendererTest_' + uuid.uuid4().hex
     env = os.environ.copy()
+    env['PATH'] = str(bin_dir) + os.pathsep + env.get('PATH', '')
     env['PLACEBO_RENDERER_TEST_ROOT'] = key
+    env.pop('PLACEBO_RENDERER_TEST_INI', None)
     if replay_settings:
         env['PLACEBO_RENDERER_TEST_INI'] = str(replay_settings)
     if options.warp:
@@ -212,7 +222,7 @@ def main():
             for name, _, number in (item.partition('=') for item in options.set):
                 winreg.SetValueEx(settings, name, 0, winreg.REG_DWORD, int(number))
         if replay_settings and report_settings is not None:
-            converter = ROOT / 'build' / 'bin' / 'report_settings.exe'
+            converter = bin_dir / 'report_settings.exe'
             if not converter.is_file():
                 parser.error('Build report_settings.exe first (Tests/build_file_playback_tests.cmd).')
             converted = subprocess.run([str(converter), str(report_settings)], env=env,
@@ -232,7 +242,14 @@ def main():
         print('Native test PID', process.pid, flush=True)
         timed_out = False
         try:
-            timeout = 6 if options.flush_race else 90 if options.test == 'test_quality_benchmark' else 60 if options.hiccup else 35
+            timeout = 35
+            if options.flush_race:
+                timeout = 6
+            elif options.hiccup:
+                timeout = 60
+            elif options.test == 'test_quality_benchmark':
+                # Several 4K measurements, including ArtCNN and Smooth Motion.
+                timeout = 90
             if options.test == 'test_resize_shaders':
                 # Cold shader compiles (ArtCNN) on the worker, twice.
                 timeout = 240
@@ -255,7 +272,7 @@ def main():
             output = process.communicate()[0] + b'\nTIMEOUT: own test child terminated\n'
         text = output.decode(errors='replace') + f'\nEXIT {process.returncode & 0xffffffff:#x}\n'
         print(text, flush=True)
-        log = ROOT / 'build/logs' / ('last-' + options.test + '.log')
+        log = (bin_dir.parent / 'logs' if options.bin_dir else ROOT / 'build/logs') / ('last-' + options.test + '.log')
         log.parent.mkdir(parents=True, exist_ok=True)
         log.write_text(text, encoding='utf-8')
         return 0 if process.returncode == 0 and not timed_out else 1

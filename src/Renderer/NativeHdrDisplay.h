@@ -1,19 +1,26 @@
 #pragma once
-#include <windows.h>
+
+// Minimal public NVAPI V1 ABI. See deps/nvapi/LICENSE.txt and source.json.
+// Driver-provided NVAPI is loaded from System32; no private API or DLL is shipped.
+
+#include "Renderer/DisplayModes.h"
+#include "Renderer/Trace.h"
+
+#ifdef _WIN32
+#include <Windows.h>
 #include <d3d11.h>
 #include <dxgi1_6.h>
+#endif
+
 #include <libplacebo/colorspace.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
-#include "Renderer/DisplayModes.h"
-#include "Renderer/Trace.h"
 
-// Minimal public NVAPI V1 ABI. See deps/nvapi/LICENSE.txt and source.json.
-// Driver-provided NVAPI is loaded from System32; no private API or DLL is shipped.
 namespace NativeNvHdr
 {
 struct Metadata
@@ -23,36 +30,36 @@ struct Metadata
 
 struct ColorData
 {
-    unsigned version = sizeof(ColorData) | (1u << 16), command = 0, mode = 0, descriptor = 0;
-    Metadata metadata = {};
+    unsigned version{sizeof(ColorData) | (1U << 16U)}, command{0U}, mode{0U}, descriptor{0U};
+    Metadata metadata{};
 };
 
 struct Capabilities
 {
-    unsigned version = sizeof(Capabilities) | (1u << 16), flags = 0, descriptor = 0;
-    unsigned short data[11] = {};
+    unsigned version{sizeof(Capabilities) | (1U << 16U)}, flags{0U}, descriptor{0U};
+    std::array<unsigned short, 11U> data{};
 };
 
 // NV_INFOFRAME_VIDEO; 7 (15 for extendedColorimetry) means "driver decides".
 struct AviInfoFrame
 {
-    unsigned vic : 8, pixelRepeat : 5, colorSpace : 3, colorimetry : 3, extendedColorimetry : 4, rgbQuantization : 3,
-        yccQuantization : 3, itContent : 2;
-    unsigned contentTypes : 3, scanInfo : 3, formatInfoPresent : 2, formatAspect : 5, pictureAspect : 3,
-        nonuniformScaling : 3, barInfo : 3;
-    unsigned top : 17;
-    unsigned bottom : 17;
-    unsigned left : 17;
-    unsigned right : 17, future17 : 2, future47 : 2;
+    unsigned vic : 8U, pixelRepeat : 5U, colorSpace : 3U, colorimetry : 3U, extendedColorimetry : 4U,
+        rgbQuantization : 3U, yccQuantization : 3U, itContent : 2U;
+    unsigned contentTypes : 3U, scanInfo : 3U, formatInfoPresent : 2U, formatAspect : 5U, pictureAspect : 3U,
+        nonuniformScaling : 3U, barInfo : 3U;
+    unsigned top : 17U;
+    unsigned bottom : 17U;
+    unsigned left : 17U;
+    unsigned right : 17U, future17 : 2U, future47 : 2U;
 };
 
 // NV_INFOFRAME_DATA V1 for the AVI InfoFrame (type 2).
 struct InfoFrame
 {
-    unsigned version = sizeof(InfoFrame) | (1u << 16);
-    unsigned short size = sizeof(InfoFrame);
-    unsigned char command = 0, type = 2;
-    AviInfoFrame video = {};
+    unsigned version{sizeof(InfoFrame) | (1U << 16U)};
+    unsigned short size{sizeof(InfoFrame)};
+    unsigned char command{0U}, type{2U};
+    AviInfoFrame video{};
 };
 
 enum InfoFrameCommand : unsigned char
@@ -62,19 +69,19 @@ enum InfoFrameCommand : unsigned char
 };
 
 // Colorimetry "extended" with extended colorimetry 6: BT.2020 RGB.
-inline bool Bt2020(const AviInfoFrame& video)
+[[nodiscard]] inline bool Bt2020(const AviInfoFrame& video)
 {
-    return video.colorimetry == 3 && video.extendedColorimetry == 6;
+    return (video.colorimetry == 3U) && (video.extendedColorimetry == 6U);
 }
 
-static_assert(sizeof(ColorData) == 40 && sizeof(Capabilities) == 36 && sizeof(InfoFrame) == 32);
+static_assert((sizeof(ColorData) == 40U) && (sizeof(Capabilities) == 36U) && (sizeof(InfoFrame) == 32U));
 using Query = void*(__cdecl*)(unsigned);
 using Initialize = int(__cdecl*)();
-using DisplayId = int(__cdecl*)(const char*, unsigned*);
+using DisplayId = int(__cdecl*)(char*, unsigned*);
 using Caps = int(__cdecl*)(unsigned, Capabilities*);
 using Control = int(__cdecl*)(unsigned, ColorData*);
 using FrameControl = int(__cdecl*)(unsigned, InfoFrame*);
-}
+} // namespace NativeNvHdr
 
 // Temporary driver HDR10/PQ session. No DisplayConfig setters are used.
 // Activation is separate from read-only probing. NVIDIA mode 5 is documented
@@ -93,99 +100,116 @@ class NativeHdrDisplay
 
     struct Capabilities
     {
-        Vendor vendor = Vendor::None;
-        float peak = 0;
-        unsigned nvDisplay = 0;
-        NativeNvHdr::Metadata displayMetadata = {};
+        Vendor vendor{Vendor::None};
+        float peak{0};
+        unsigned nvDisplay{0U};
+        NativeNvHdr::Metadata displayMetadata{};
 
-        bool Supported() const
+        [[nodiscard]] bool Supported() const
         {
             return vendor != Vendor::None;
         }
     };
 
   private:
-    HMODULE nvModule = nullptr;
-    NativeNvHdr::Initialize nvUnload = nullptr;
-    NativeNvHdr::DisplayId nvDisplayId = nullptr;
-    NativeNvHdr::Caps nvCaps = nullptr;
-    NativeNvHdr::Control nvControl = nullptr;
-    bool injectedTestApi = false;
-    bool initialized = false, active = false, attempted = false;
-    HMONITOR monitor = nullptr;
+    HMODULE nvModule{nullptr};
+    NativeNvHdr::Initialize nvUnload{nullptr};
+    NativeNvHdr::DisplayId nvDisplayId{nullptr};
+    NativeNvHdr::Caps nvCaps{nullptr};
+    NativeNvHdr::Control nvControl{nullptr};
+    bool injectedTestApi{false};
+    bool initialized{false}, active{false}, attempted{false};
+    HMONITOR monitor{nullptr};
     Capabilities caps;
     NativeNvHdr::ColorData savedNv, appliedNv;
     std::string message;
     // BT.2020 colorimetry in the AVI InfoFrame (HDMI only).
-    NativeNvHdr::FrameControl nvFrame = nullptr;
-    HMONITOR colorimetryMonitor = nullptr, colorimetryFailed = nullptr;
-    unsigned colorimetryDisplay = 0;
-    bool colorimetryOwned = false;
+    NativeNvHdr::FrameControl nvFrame{nullptr};
+    HMONITOR colorimetryMonitor{nullptr}, colorimetryFailed{nullptr};
+    unsigned colorimetryDisplay{0U};
+    bool colorimetryOwned{false};
     NativeNvHdr::InfoFrame savedFrame;
     std::wstring colorimetryRecord;
 
     // Crash safety, like display modes: the record holds the values to go
     // back to, "colorimetry.extended.device".
-    static constexpr wchar_t PendingColorimetry[] = L"PendingColorimetry.";
+    static constexpr std::array<wchar_t, 20U> PendingColorimetry{L"PendingColorimetry."};
 
-    void Record(const std::wstring& device, bool pending) const
+    void Record(const std::wstring& device, const bool pending) const
     {
         if (injectedTestApi)
+        {
             return;
+        }
         HKEY key;
-        if (RegCreateKeyExW(HKEY_CURRENT_USER,
-                            DisplayProfiles::Root().c_str(),
-                            0,
-                            nullptr,
-                            0,
-                            KEY_SET_VALUE,
-                            nullptr,
-                            &key,
-                            nullptr) != ERROR_SUCCESS)
+        if (::RegCreateKeyExW(HKEY_CURRENT_USER,
+                              DisplayProfiles::Root().c_str(),
+                              0,
+                              nullptr,
+                              0,
+                              KEY_SET_VALUE,
+                              nullptr,
+                              &key,
+                              nullptr) != ERROR_SUCCESS)
+        {
             return;
-        const auto name = DisplayModes::PendingName(PendingColorimetry, device.c_str());
+        }
+        const auto name{DisplayModes::PendingName(PendingColorimetry.data(), device.c_str())};
         if (pending)
-            RegSetValueExW(key, name.c_str(), 0, REG_SZ, reinterpret_cast<const BYTE*>(L""), sizeof(wchar_t));
+        {
+            ::RegSetValueExW(key, name.c_str(), 0U, REG_SZ, reinterpret_cast<const BYTE*>(L""), sizeof(wchar_t));
+        }
         else
-            RegDeleteValueW(key, name.c_str());
-        RegCloseKey(key);
+        {
+            ::RegDeleteValueW(key, name.c_str());
+        }
+        ::RegCloseKey(key);
     }
 
-    bool NvidiaDisplay(const wchar_t* device, unsigned& id)
+    [[nodiscard]] bool NvidiaDisplay(const wchar_t* const device, unsigned& id)
     {
         Initialize();
-        char name[128] = {};
-        return nvDisplayId && WideCharToMultiByte(CP_UTF8, 0, device, -1, name, sizeof(name), nullptr, nullptr) &&
-               nvDisplayId(name, &id) == 0;
+        std::array<char, 128U> name{};
+        return nvDisplayId &&
+               ::WideCharToMultiByte(
+                   CP_UTF8, 0U, device, -1, name.data(), static_cast<int>(name.size()), nullptr, nullptr) &&
+               (nvDisplayId(name.data(), &id) == 0U);
     }
 
     // Puts the colorimetry back if it is still the BT.2020 this renderer set.
-    bool PutBackColorimetry(unsigned display, unsigned colorimetry, unsigned extended)
+    bool PutBackColorimetry(const unsigned display, const unsigned colorimetry, const unsigned extended)
     {
         NativeNvHdr::InfoFrame frame;
         frame.command = NativeNvHdr::GetOverride;
-        if (!nvFrame || nvFrame(display, &frame) != 0)
+        if (!nvFrame || (nvFrame(display, &frame) != 0U))
+        {
             return false;
+        }
         if (!NativeNvHdr::Bt2020(frame.video))
+        {
             return true;
+        }
         frame.video.colorimetry = colorimetry;
         frame.video.extendedColorimetry = extended;
         frame.command = NativeNvHdr::SetOverride;
-        return nvFrame(display, &frame) == 0;
+        return nvFrame(display, &frame) == 0U;
     }
 
     void Initialize()
     {
         if (initialized)
+        {
             return;
+        }
         initialized = true;
-        nvModule = LoadLibraryExW(L"nvapi64.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-        const auto query =
-            nvModule ? reinterpret_cast<NativeNvHdr::Query>(GetProcAddress(nvModule, "nvapi_QueryInterface")) : nullptr;
+        nvModule = ::LoadLibraryExW(L"nvapi64.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        const auto query{nvModule
+                             ? reinterpret_cast<NativeNvHdr::Query>(::GetProcAddress(nvModule, "nvapi_QueryInterface"))
+                             : nullptr};
         if (query)
         {
-            const auto init = reinterpret_cast<NativeNvHdr::Initialize>(query(0x0150e828));
-            if (init && init() == 0)
+            const auto init{reinterpret_cast<NativeNvHdr::Initialize>(query(0x0150e828))};
+            if (init && (init() == 0))
             {
                 nvUnload = reinterpret_cast<NativeNvHdr::Initialize>(query(0xd22bdd7e));
                 nvDisplayId = reinterpret_cast<NativeNvHdr::DisplayId>(query(0xae457190));
@@ -196,44 +220,53 @@ class NativeHdrDisplay
         }
     }
 
-    static unsigned short Number(double value, double scale = 1.)
+    [[nodiscard]] static unsigned short Number(const double value, const double scale = 1.)
     {
         return static_cast<unsigned short>(
             std::clamp(std::isfinite(value) ? std::round(value * scale) : 0., 0., 65535.));
     }
 
   public:
-    NativeHdrDisplay() = default;
+    explicit NativeHdrDisplay() = default;
     NativeHdrDisplay(const NativeHdrDisplay&) = delete;
-    NativeHdrDisplay& operator=(const NativeHdrDisplay&) = delete;
+    NativeHdrDisplay& operator=(NativeHdrDisplay&) = delete;
 
     ~NativeHdrDisplay()
     {
         Restore();
         RestoreColorimetry();
         if (nvUnload)
+        {
             nvUnload();
+        }
         if (nvModule)
-            FreeLibrary(nvModule);
+        {
+            ::FreeLibrary(nvModule);
+        }
     }
 
-    Capabilities Probe(HMONITOR display)
+    [[nodiscard]] Capabilities Probe(const HMONITOR display)
     {
         Initialize();
-        MONITORINFOEXW info = {};
+        MONITORINFOEXW info{};
         info.cbSize = sizeof(info);
-        if (!display || !GetMonitorInfoW(display, &info))
-            return {};
-        char name[128] = {};
-        if (!WideCharToMultiByte(CP_UTF8, 0, info.szDevice, -1, name, sizeof(name), nullptr, nullptr))
-            return {};
-        unsigned id = 0;
-        NativeNvHdr::Capabilities data;
-        if (nvDisplayId && nvCaps && nvControl && nvDisplayId(name, &id) == 0 && nvCaps(id, &data) == 0 &&
-            (data.flags & 1))
+        if (!display || !::GetMonitorInfoW(display, &info))
         {
-            Capabilities result{Vendor::Nvidia, float(data.data[8]), id};
-            memcpy(&result.displayMetadata.rx, data.data, 8 * sizeof(unsigned short));
+            return {};
+        }
+        std::array<char, 128U> name{};
+        if (!::WideCharToMultiByte(
+                CP_UTF8, 0U, info.szDevice, -1, name.data(), static_cast<int>(name.size()), nullptr, nullptr))
+        {
+            return {};
+        }
+        unsigned id{0U};
+        NativeNvHdr::Capabilities data;
+        if (nvDisplayId && nvCaps && nvControl && (nvDisplayId(name.data(), &id) == 0U) && (nvCaps(id, &data) == 0U) &&
+            (data.flags & 1U))
+        {
+            Capabilities result{Vendor::Nvidia, static_cast<float>(data.data[8U]), id};
+            std::memcpy(&result.displayMetadata.rx, data.data.data(), 8U * sizeof(unsigned short));
             result.displayMetadata.maximum = result.displayMetadata.cll = data.data[8];
             result.displayMetadata.minimum = data.data[9];
             result.displayMetadata.fall = data.data[10];
@@ -242,27 +275,27 @@ class NativeHdrDisplay
         return {};
     }
 
-    bool Active() const
+    [[nodiscard]] bool Active() const
     {
         return active;
     }
 
-    HMONITOR Monitor() const
+    [[nodiscard]] HMONITOR Monitor() const
     {
         return monitor;
     }
 
-    float Peak() const
+    [[nodiscard]] float Peak() const
     {
         return caps.peak;
     }
 
-    const std::string& Status() const
+    [[nodiscard]] const std::string& Status() const
     {
         return message;
     }
 
-    const Capabilities& Select(HMONITOR display)
+    [[nodiscard]] const Capabilities& Select(const HMONITOR display)
     {
         if (monitor != display)
         {
@@ -277,30 +310,38 @@ class NativeHdrDisplay
         return caps;
     }
 
-    bool Activate(HMONITOR display, const pl_color_space& source)
+    [[nodiscard]] bool Activate(const HMONITOR display, const pl_color_space& source)
     {
         // Private test graphs must never switch a physical display.
-        if (!injectedTestApi && GetEnvironmentVariableW(L"PLACEBO_RENDERER_TEST_ROOT", nullptr, 0))
+        if (!injectedTestApi && ::GetEnvironmentVariableW(L"PLACEBO_RENDERER_TEST_ROOT", nullptr, 0))
         {
             message = "Direct HDR activation disabled in isolated tests";
             return false;
         }
         if (!Select(display).Supported())
+        {
             return false;
+        }
         if (attempted && !active)
+        {
             return false;
+        }
         if (!caps.Supported())
         {
             message = "Direct HDR unavailable on this display";
             return false;
         }
         attempted = true;
-        const auto& hdr = source.hdr;
-        const auto* primaries = &hdr.prim;
-        if (!std::isfinite(primaries->red.x) || primaries->red.x <= 0)
+        auto& hdr{source.hdr};
+        const auto* primaries{&hdr.prim};
+        if (!std::isfinite(primaries->red.x) || (primaries->red.x <= 0))
+        {
             primaries = pl_raw_primaries_get(source.primaries);
+        }
         if (!primaries)
+        {
             primaries = pl_raw_primaries_get(PL_COLOR_PRIM_BT_2020);
+        }
         if (caps.vendor == Vendor::Nvidia)
         {
             NativeNvHdr::ColorData next;
@@ -318,18 +359,20 @@ class NativeHdrDisplay
                              Number(hdr.min_luma, 10000),
                              Number(hdr.max_cll),
                              Number(hdr.max_fall)};
-            if (active && !memcmp(&next.metadata, &appliedNv.metadata, sizeof(next.metadata)))
+            if (active && !std::memcmp(&next.metadata, &appliedNv.metadata, sizeof(next.metadata)))
+            {
                 return true;
+            }
             if (!active)
             {
                 savedNv = {};
-                if (nvControl(caps.nvDisplay, &savedNv) != 0 || savedNv.mode != 0)
+                if ((nvControl(caps.nvDisplay, &savedNv) != 0U) || (savedNv.mode != 0U))
                 {
                     message = "Direct HDR state unavailable or already owned by another application";
                     return false;
                 }
             }
-            const int result = nvControl(caps.nvDisplay, &next);
+            const int result{nvControl(caps.nvDisplay, &next)};
             if (result != 0)
             {
                 message = "NVIDIA direct HDR request failed (" + std::to_string(result) + ")";
@@ -352,39 +395,44 @@ class NativeHdrDisplay
 
     bool Restore()
     {
-        if (active && caps.vendor == Vendor::Nvidia)
+        if (active && (caps.vendor == Vendor::Nvidia))
         {
             NativeNvHdr::ColorData current;
-            const int query = nvControl(caps.nvDisplay, &current);
+            const int query{nvControl(caps.nvDisplay, &current)};
             Trace("HDR restore display=%u query=%d currentMode=%u appliedMode=%u metadataMatch=%d savedMode=%u",
                   caps.nvDisplay,
                   query,
                   current.mode,
                   appliedNv.mode,
-                  !memcmp(&current.metadata, &appliedNv.metadata, sizeof(current.metadata)),
+                  !std::memcmp(&current.metadata, &appliedNv.metadata, sizeof(current.metadata)),
                   savedNv.mode);
             if (query != 0)
-                return false; // Retain the session so a later redraw can retry.
+            {
+                return false;
+            } // Retain the session so a later redraw can retry.
             // Mode 5 is reported as 2 by current drivers. OFF can also be the
             // still-pending activation; cancel our accepted request then too.
             // Different active metadata belongs to a later external change.
             // Some monitors return EDID/display metadata instead of the source
             // metadata accepted by SET. This is a driver normalization, not
             // evidence that another application replaced our HDR session.
-            const bool sourceMetadata = !memcmp(&current.metadata, &appliedNv.metadata, sizeof(current.metadata));
-            const bool displayMetadata = caps.displayMetadata.maximum &&
-                                         !memcmp(&current.metadata, &caps.displayMetadata, sizeof(current.metadata));
-            const bool ownRequest =
-                current.mode == 0 || ((current.mode == 2 || current.mode == 5) && (sourceMetadata || displayMetadata));
+            const bool sourceMetadata{!std::memcmp(&current.metadata, &appliedNv.metadata, sizeof(current.metadata))};
+            const bool displayMetadata{
+                caps.displayMetadata.maximum &&
+                !std::memcmp(&current.metadata, &caps.displayMetadata, sizeof(current.metadata))};
+            const bool ownRequest{(current.mode == 0) || (((current.mode == 2) || (current.mode == 5)) &&
+                                                          (sourceMetadata || displayMetadata))};
             if (ownRequest)
             {
                 savedNv.command = 1;
-                const int result = nvControl(caps.nvDisplay, &savedNv);
+                const int result{nvControl(caps.nvDisplay, &savedNv)};
                 NativeNvHdr::ColorData after;
-                const int afterQuery = nvControl(caps.nvDisplay, &after);
+                const int afterQuery{nvControl(caps.nvDisplay, &after)};
                 Trace("HDR restore result=%d afterQuery=%d afterMode=%u", result, afterQuery, after.mode);
                 if (result != 0)
+                {
                     return false;
+                }
             }
         }
         active = attempted = false;
@@ -396,44 +444,56 @@ class NativeHdrDisplay
     // SDR mapped to BT.2020 for a display in its BT.2020 mode: the HDMI AVI
     // InfoFrame says BT.2020 too, so the display picks that mode by itself.
     // The override stays across mode changes and is put back afterwards.
-    void SignalBt2020(HMONITOR display, bool wanted)
+    void SignalBt2020(const HMONITOR display, const bool wanted)
     {
-        if (!wanted || display != colorimetryMonitor)
+        if (!wanted || (display != colorimetryMonitor))
+        {
             RestoreColorimetry();
+        }
         if (!wanted)
         {
             colorimetryFailed = nullptr;
             return;
         }
-        if (display == colorimetryMonitor || display == colorimetryFailed)
+        if ((display == colorimetryMonitor) || (display == colorimetryFailed))
+        {
             return;
+        }
         colorimetryFailed = display;
         // Private test graphs must never switch a physical display.
-        if (!injectedTestApi && GetEnvironmentVariableW(L"PLACEBO_RENDERER_TEST_ROOT", nullptr, 0))
+        if (!injectedTestApi && ::GetEnvironmentVariableW(L"PLACEBO_RENDERER_TEST_ROOT", nullptr, 0))
+        {
             return;
-        MONITORINFOEXW info = {};
+        }
+        MONITORINFOEXW info{};
         info.cbSize = sizeof(info);
-        unsigned id = 0;
-        if (!display || !GetMonitorInfoW(display, &info) || !NvidiaDisplay(info.szDevice, id) || !nvFrame)
+        unsigned id{0U};
+        if (!display || !::GetMonitorInfoW(display, &info) || !NvidiaDisplay(info.szDevice, id) || !nvFrame)
+        {
             return;
+        }
         savedFrame = {};
         savedFrame.command = NativeNvHdr::GetOverride;
-        if (nvFrame(id, &savedFrame) != 0)
+        if (nvFrame(id, &savedFrame) != 0U)
+        {
             return;
+        }
         colorimetryFailed = nullptr;
         colorimetryMonitor = display;
         colorimetryDisplay = id;
         // Already BT.2020 by someone else: leave it as it is.
         if (NativeNvHdr::Bt2020(savedFrame.video))
+        {
             return;
+        }
         colorimetryRecord = std::to_wstring(savedFrame.video.colorimetry) + L"." +
                             std::to_wstring(savedFrame.video.extendedColorimetry) + L"." + info.szDevice;
         Record(colorimetryRecord, true);
-        auto next = savedFrame;
+        auto next{savedFrame};
         next.command = NativeNvHdr::SetOverride;
-        next.video.colorimetry = 3;
+        next.video.colorimetry = 3U;
         next.video.extendedColorimetry = 6;
-        const int result = nvFrame(id, &next);
+        const int result{nvFrame(id, &next)};
         Trace("BT.2020 InfoFrame display=%u result=%d", id, result);
         if (result != 0)
         {
@@ -449,8 +509,8 @@ class NativeHdrDisplay
     {
         if (colorimetryOwned)
         {
-            const int result = PutBackColorimetry(
-                colorimetryDisplay, savedFrame.video.colorimetry, savedFrame.video.extendedColorimetry);
+            const int result{PutBackColorimetry(
+                colorimetryDisplay, savedFrame.video.colorimetry, savedFrame.video.extendedColorimetry)};
             Trace("BT.2020 InfoFrame put back display=%u ok=%d", colorimetryDisplay, result);
             Record(colorimetryRecord, false);
         }
@@ -459,7 +519,7 @@ class NativeHdrDisplay
     }
 
     // For Ctrl+J: sent, not possible here (not NVIDIA, not HDMI), or not wanted.
-    const wchar_t* ColorimetryStatus() const
+    [[nodiscard]] const wchar_t* ColorimetryStatus() const
     {
         return colorimetryMonitor  ? L"BT.2020 colorimetry"
                : colorimetryFailed ? L"BT.2020 colorimetry unavailable"
@@ -469,19 +529,26 @@ class NativeHdrDisplay
     // A crashed player leaves the override set: put it back.
     static void RecoverAbandoned()
     {
-        DisplayModes::ForEachAbandoned(
-            PendingColorimetry,
-            [](const wchar_t* record)
-            {
-                unsigned colorimetry = 7, extended = 15;
-                wchar_t device[64] = {};
-                if (swscanf_s(record, L"%u.%u.%63ls", &colorimetry, &extended, device, unsigned(std::size(device))) !=
-                    3)
-                    return;
-                NativeHdrDisplay driver;
-                unsigned id = 0;
-                if (driver.NvidiaDisplay(device, id))
-                    driver.PutBackColorimetry(id, colorimetry, extended);
-            });
+        DisplayModes::ForEachAbandoned(PendingColorimetry.data(),
+                                       [](const wchar_t* const record)
+                                       {
+                                           unsigned colorimetry{7U}, extended{15U};
+                                           std::array<wchar_t, 64U> device{};
+                                           if (swscanf_s(record,
+                                                         L"%u.%u.%63ls",
+                                                         &colorimetry,
+                                                         &extended,
+                                                         device.data(),
+                                                         static_cast<unsigned>(device.size())) != 3U)
+                                           {
+                                               return;
+                                           }
+                                           NativeHdrDisplay driver;
+                                           unsigned id{0U};
+                                           if (driver.NvidiaDisplay(device.data(), id))
+                                           {
+                                               driver.PutBackColorimetry(id, colorimetry, extended);
+                                           }
+                                       });
     }
 };
