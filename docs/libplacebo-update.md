@@ -1,7 +1,7 @@
 # libplacebo 7.420.0 with the renderer patches
 
 FrankyRenderer builds our libplacebo fork at commit
-`481be918add2ea2c92088186a29a60338ad28a4f`. That tree is fork master as of
+`17b3c33b0cefbb172aa24aee1787b7e93a2e90f1`. That tree is fork master as of
 31 December 2026. It includes the later upstream API 420 motion-estimation and
 frame-interpolation work plus the renderer patches already carried on the fork.
 The API is 420. The matching DLL is `libplacebo-420.dll`.

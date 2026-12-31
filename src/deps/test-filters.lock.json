@@ -3,7 +3,7 @@
     "package": "LAV Filters",
     "folder": "lavfilters",
     "repository": "https://github.com/bryanzim/LAVFilters.git",
-    "commit": "03b6e5131c651a5b1225c4ba7bcafab32579c3b2",
+    "commit": "f7711bc66fc2c9d445621664b4550d3cb63bef94",
     "use": "Local file playback checks only; built from our fork and never packaged",
     "license": "GPL-2.0-or-later"
   },
@@ -11,7 +11,7 @@
     "package": "MPC Video Renderer",
     "folder": "mpcvr",
     "repository": "https://github.com/bryanzim/VideoRenderer.git",
-    "commit": "b74b4be2e6a3452412399ee14b5e2a27d779c53e",
+    "commit": "0c67f755675355c9528f9862d70e482ffd5316c9",
     "use": "Reference for Tests/compare_renderers.py only; built from our fork and never packaged",
     "license": "GPL-3.0-or-later"
   }
