@@ -2,9 +2,9 @@
 
 libplacebo is built from our fork. FFmpeg, LAV Filters and MPC Video Renderer also come from our forks. The remaining runtime libraries are built from the latest tagged GitHub sources. The MinGW compiler runtime stays on hash-verified MSYS2 packages. The local recipes are `src/Tools/build_libplacebo.py` and `src/Tools/build_runtime.py`, with source, compiler and Python tool locks under `src/deps/`. Download links are provided below; the [machine-readable manifest](dependency-sources.json) records the same URLs, sizes and SHA-256 checksums. The [runtime names](runtime-names.md) document the DLL names used in the installation package.
 
-- [libplacebo 7.387.0 with our patches, commit 82a60c4fe179](https://codeload.github.com/bryanzim/libplacebo/tar.gz/82a60c4fe179f6caccea57c77f7ba137479dfd28)
+- [libplacebo 7.420.0 with our patches, commit 112a3cffefcf](https://codeload.github.com/bryanzim/libplacebo/tar.gz/112a3cffefcf5438746054a5da339db76cf3f50a)
 
-  SHA-256: `557ee0d4b4ab52c5057d62362a0981d0fcf4fe6e7d7ae745509f9ad68db9dc2b`
+  SHA-256: `dc61237cb27fbd0a77ff2abcdbfdc27add7d25f1c4b46898f4bb7f243fee9809`
 
 - [FrankyRenderer FFmpeg, commit 3c8122a88a40](https://github.com/bryanzim/FFmpeg/tree/3c8122a88a40039071c639e45ea604e7bd87a72d)
 

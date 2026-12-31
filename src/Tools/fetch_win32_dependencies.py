@@ -126,19 +126,24 @@ def host_python_tools() -> pathlib.Path:
     return tools
 
 
+def selected_patches() -> list[pathlib.Path]:
+    if SOURCE.get("patches_applied"):
+        return [PATCHES / name for name in SOURCE.get("local_patches") or []]
+    return sorted(PATCHES.glob("*.patch"))
+
+
 def placebo_build_key() -> str:
     digest = hashlib.sha256()
     digest.update(SOURCE["commit"].encode("ascii"))
-    if not SOURCE.get("patches_applied"):
-        for patch in sorted(PATCHES.glob("*.patch")):
-            digest.update(patch.name.encode("ascii"))
-            digest.update(patch.read_bytes())
+    for patch in selected_patches():
+        digest.update(patch.name.encode("ascii"))
+        digest.update(patch.read_bytes())
     return digest.hexdigest()
 
 
 def placebo_is_current() -> bool:
-    dll = MSYS / "bin" / "libplacebo-387.dll"
-    stamp = MSYS / "libplacebo-387.stamp"
+    dll = MSYS / "bin" / f"libplacebo-{SOURCE['api']}.dll"
+    stamp = MSYS / f"libplacebo-{SOURCE['api']}.stamp"
     return dll.is_file() and stamp.is_file() and stamp.read_text(encoding="ascii").strip() == placebo_build_key()
 
 
@@ -150,9 +155,8 @@ def build_libplacebo() -> None:
         shutil.rmtree(source_dir)
     with tarfile.open(source_archive, "r:gz") as archive:
         archive.extractall(WORK, filter="data")
-    if not SOURCE.get("patches_applied"):
-        for patch in sorted(PATCHES.glob("*.patch")):
-            apply_patch(source_dir, patch)
+    for patch in selected_patches():
+        apply_patch(source_dir, patch)
 
     prefix = MSYS
     cross = WORK / "i686-cross.ini"
@@ -203,8 +207,15 @@ def build_libplacebo() -> None:
     subprocess.run([ninja, "-C", str(build), "-j", "4"], env=environment, check=True)
     subprocess.run([ninja, "-C", str(build), "install"], env=environment, check=True)
     shutil.copytree(stage / "include" / "libplacebo", MSYS / "include" / "libplacebo", dirs_exist_ok=True)
-    shutil.copy2(stage / "bin" / "libplacebo-387.dll", MSYS / "bin" / "libplacebo-387.dll")
-    (MSYS / "libplacebo-387.stamp").write_text(placebo_build_key() + "\n", encoding="ascii")
+    name = f"libplacebo-{SOURCE['api']}.dll"
+    shutil.copy2(stage / "bin" / name, MSYS / "bin" / name)
+    (MSYS / f"libplacebo-{SOURCE['api']}.stamp").write_text(placebo_build_key() + "\n", encoding="ascii")
+    for leftover in MSYS.glob("bin/libplacebo-*.dll"):
+        if leftover.name != name:
+            leftover.unlink()
+    for leftover in MSYS.glob("libplacebo-*.stamp"):
+        if leftover.name != f"libplacebo-{SOURCE['api']}.stamp":
+            leftover.unlink()
     print("Built Win32 libplacebo", SOURCE["version"], flush=True)
 
 

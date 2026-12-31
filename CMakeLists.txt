@@ -48,7 +48,7 @@ if(NOT CMAKE_AR)
   message(FATAL_ERROR "CMAKE_AR is required to create import libraries.")
 endif()
 
-set(FRANKY_PLACEBO_DLL "${FRANKY_MSYS_ROOT}/bin/libplacebo-387.dll")
+set(FRANKY_PLACEBO_DLL "${FRANKY_MSYS_ROOT}/bin/libplacebo-420.dll")
 if(NOT EXISTS "${FRANKY_PLACEBO_DLL}")
   message(FATAL_ERROR
     "Missing ${FRANKY_PLACEBO_DLL}. Restore matching ${FRANKY_MACHINE} libplacebo/MSYS2 files first.")

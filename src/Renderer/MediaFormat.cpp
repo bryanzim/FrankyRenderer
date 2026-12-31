@@ -535,7 +535,7 @@ MapDovi(const BYTE* const bytes, const std::size_t count, const bool extensions,
             {
                 return false;
             }
-            // libplacebo 7.387 uses ETSI code units: divide by 2^bit_depth,
+            // libplacebo uses ETSI code units: divide by 2^bit_depth,
             // matching pl_map_avdovi_metadata(), rather than the maximum code.
             dst.pivots[p] = static_cast<float>(static_cast<double>(src.pivots[p]) / pivotScale);
         }

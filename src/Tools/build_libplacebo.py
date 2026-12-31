@@ -93,7 +93,10 @@ def main():
     lock_paths = [ROOT / "deps" / name for name in (
         "libplacebo-source.lock.json", "libplacebo-build.lock.json", "libplacebo-python.lock.json")]
     source, tools, wheels = [json.loads(p.read_text()) for p in lock_paths]
-    patches = [] if source.get("patches_applied") else sorted(PATCHES.glob("*.patch"))
+    if source.get("patches_applied"):
+        patches = [PATCHES / name for name in source.get("local_patches") or []]
+    else:
+        patches = sorted(PATCHES.glob("*.patch"))
     key = hashlib.sha256(b"".join(p.read_bytes() for p in lock_paths + patches)
                          + (ROOT / "deps" / "packages.lock.json").read_bytes()
                          + (ROOT / "deps" / "runtime-sources.lock.json").read_bytes()
@@ -181,6 +184,9 @@ def deploy(stage, source):
     shutil.copytree(stage / "include" / "libplacebo", SDK / "include" / "libplacebo", dirs_exist_ok=True)
     name = f"libplacebo-{source['api']}.dll"
     shutil.copy2(stage / "bin" / name, SDK / "bin" / name)
+    for leftover in (SDK / "bin").glob("libplacebo-*.dll"):
+        if leftover.name != name:
+            leftover.unlink()
     shutil.copy2(stage / "lib" / "libplacebo.dll.a", SDK / "lib" / "libplacebo.dll.a")
     shutil.copy2(stage / "lib" / "pkgconfig" / "libplacebo.pc", SDK / "lib" / "pkgconfig" / "libplacebo.pc")
     notices = SDK / "share" / "licenses" / "libplacebo"
