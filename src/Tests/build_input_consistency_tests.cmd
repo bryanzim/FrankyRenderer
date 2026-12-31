@@ -15,4 +15,4 @@ if defined FRANKY_SANITIZE (
 )
 if not exist "%testObj%" mkdir "%testObj%"
 if not exist "%testBin%" mkdir "%testBin%"
-cl /nologo /utf-8 /std:c++20 /EHsc /W4 /O2 /MT /DNOMINMAX /DPLACEBO_TEST_PRESENT_PIXELS /I deps\msys\ucrt64\include Renderer\Backend.cpp Renderer\ColorManagement.cpp Renderer\PixelLayout.cpp Settings\Settings.cpp Tests\test_input_consistency.cpp /Fo%testObj% /Fe%testBin%\test_input_consistency.exe %testSanitize% /link build\lib\libplacebo.lib d3d11.lib dxgi.lib user32.lib advapi32.lib
+cl /nologo /utf-8 /std:c++23 /EHsc /W4 /O2 /MT /DNOMINMAX /DPLACEBO_TEST_PRESENT_PIXELS /I deps\msys\ucrt64\include Renderer\Backend.cpp Renderer\ColorManagement.cpp Renderer\PixelLayout.cpp Settings\Settings.cpp Tests\test_input_consistency.cpp /Fo%testObj% /Fe%testBin%\test_input_consistency.exe %testSanitize% /link build\lib\libplacebo.lib d3d11.lib dxgi.lib user32.lib advapi32.lib

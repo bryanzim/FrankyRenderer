@@ -95,7 +95,7 @@ def write_template(target=TEMPLATE):
     build = f"""@echo off
 call "{ROOT}\\Tools\\vsenv.cmd" >nul 2>&1
 cd /d "{ROOT}"
-cl /nologo /utf-8 /std:c++20 /EHsc /O2 /MT /DUNICODE /D_UNICODE /DNOMINMAX /I . /I deps\\msys\\ucrt64\\include ^
+cl /nologo /utf-8 /std:c++23 /EHsc /O2 /MT /DUNICODE /D_UNICODE /DNOMINMAX /I . /I deps\\msys\\ucrt64\\include ^
  Tools\\menu_texts.cpp UI\\Direct2DSettingsHost.cpp Settings\\Settings.cpp /Fo"{work}\\\\" /Fe"{exe}" ^
  /link build\\lib\\libplacebo.lib d2d1.lib dwrite.lib comdlg32.lib comctl32.lib ole32.lib oleaut32.lib ^
  user32.lib gdi32.lib advapi32.lib shell32.lib shlwapi.lib dwmapi.lib
