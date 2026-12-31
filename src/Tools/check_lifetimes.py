@@ -104,7 +104,7 @@ def check(source, env):
     command += [
         "--",
         "--driver-mode=cl",
-        "/std:c++20",
+        "/clang:-std=c++23",
         "/EHsc",
         "/DUNICODE",
         "/D_UNICODE",
