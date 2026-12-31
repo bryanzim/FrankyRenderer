@@ -7,8 +7,7 @@ through `src/Tools/runtime_names.py` when assembling the installation package.
 | Upstream filename | Packaged filename |
 |---|---|
 | libplacebo-420.dll | VideoProcessing.dll |
-| libdovi.dll | DolbyVision.dll |
-| dovi.dll (Win32) | DolbyVision.dll |
+| libdovi.dll / dovi.dll | DolbyVision.dll |
 | libz-1.dll / libz.dll (Win32) | Compression.dll |
 | liblcms2-2.dll / liblcms2.dll | ColorManagement.dll |
 | libshaderc_shared.dll | ShaderCompiler.dll |

@@ -299,16 +299,27 @@ def cargo_bin() -> pathlib.Path:
     raise RuntimeError("Rust cargo is required to build libdovi")
 
 
+def pin_rustup_toolchain(environment: dict[str, str]) -> None:
+    if environment.get("RUSTUP_TOOLCHAIN"):
+        return
+    rustup = cargo_bin().parent / "rustup.exe"
+    if not rustup.is_file():
+        return
+    active = subprocess.check_output([str(rustup), "show", "active-toolchain"], text=True).split()
+    if active:
+        environment["RUSTUP_TOOLCHAIN"] = active[0]
+
+
 def ensure_cargo_c() -> pathlib.Path:
     cargo = cargo_bin()
     cinstall = cargo.parent / "cargo-cinstall.exe"
     if not cinstall.is_file():
-        subprocess.run([str(cargo), "install", "cargo-c", "--locked"], check=True)
+        environment = dict(os.environ)
+        pin_rustup_toolchain(environment)
+        subprocess.run([str(cargo), "install", "cargo-c", "--locked"], env=environment, check=True)
     if not cinstall.is_file():
         raise RuntimeError("cargo-cinstall was not installed")
-    rustup = cargo.parent / "rustup.exe"
-    target = None
-    return cargo if target is None else cargo
+    return cargo
 
 
 def rust_target(arch: str) -> str:
@@ -323,6 +334,7 @@ def build_libdovi(source: pathlib.Path, prefix: pathlib.Path, compiler: pathlib.
         subprocess.run([str(rustup), "target", "add", target], check=True)
     ensure_cargo_c()
     environment = dict(os.environ)
+    pin_rustup_toolchain(environment)
     environment["PATH"] = str(compiler / "bin") + os.pathsep + str(cargo.parent) + os.pathsep + environment.get("PATH", "")
     environment["CARGO_TARGET_DIR"] = str(WORK / f"libdovi-{arch}-target")
     linker = compiler / "bin" / "gcc.exe"

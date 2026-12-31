@@ -73,18 +73,22 @@ class DecoderPin final : public CRendererInputPin,
     // A picture brought its type: stop handing the top-down request out.
     void TypeArrived();
     STDMETHODIMP NotifyAllocator(IMemAllocator* allocator, const BOOL readOnly) override;
+
     STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override
     {
         return GetOwner()->QueryInterface(riid, ppv);
     }
+
     STDMETHODIMP_(ULONG) AddRef() override
     {
         return GetOwner()->AddRef();
     }
+
     STDMETHODIMP_(ULONG) Release() override
     {
         return GetOwner()->Release();
     }
+
     STDMETHODIMP NonDelegatingQueryInterface(REFIID id, void** out) override;
     STDMETHODIMP GetAllocator(IMemAllocator** out) override;
     STDMETHODIMP GetAllocatorRequirements(ALLOCATOR_PROPERTIES* properties) override;
@@ -470,14 +474,17 @@ class Renderer final : public CBaseVideoRenderer,
     {
         return GetOwner()->QueryInterface(riid, ppv);
     }
+
     STDMETHODIMP_(ULONG) AddRef() override
     {
         return GetOwner()->AddRef();
     }
+
     STDMETHODIMP_(ULONG) Release() override
     {
         return GetOwner()->Release();
     }
+
     STDMETHODIMP NonDelegatingQueryInterface(REFIID id, void** out) override;
     [[nodiscard]] CBasePin* GetPin(const int index) override;
     [[nodiscard]] HRESULT CheckMediaType(const CMediaType* const mt) override;

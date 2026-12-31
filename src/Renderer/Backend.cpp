@@ -4332,13 +4332,12 @@ void PlaceboBackend::SetProcAmp(const float brightness, const float contrast, co
     }
     else
     {
-        state->procAmp = pl_color_adjustment{
-            .brightness = brightness,
-            .contrast = contrast,
-            .saturation = saturation,
-            .hue = hue,
-            .gamma = 1.f,
-            .temperature = 0.f};
+        state->procAmp = pl_color_adjustment{.brightness = brightness,
+                                             .contrast = contrast,
+                                             .saturation = saturation,
+                                             .hue = hue,
+                                             .gamma = 1.f,
+                                             .temperature = 0.f};
     }
     if (state->renderer && state->options && state->options->params.preserve_mixing_cache)
     {
@@ -4955,9 +4954,9 @@ HRESULT PlaceboBackend::Present(const bool holdSwap)
         return S_FALSE;
     }
     const auto monitor{::MonitorFromWindow(s.window, MONITOR_DEFAULTTONEAREST)};
-    const int hdrInput{static_cast<int>(
-        1U | (pl_color_space_is_hdr(&s.image.color) ? 2U : 0U) |
-        (s.settings.rtxHdr && (s.nvidiaApp.TrueHdr() != NvidiaAppSettings::State::Off) ? 4U : 0U))};
+    const int hdrInput{
+        static_cast<int>(1U | (pl_color_space_is_hdr(&s.image.color) ? 2U : 0U) |
+                         (s.settings.rtxHdr && (s.nvidiaApp.TrueHdr() != NvidiaAppSettings::State::Off) ? 4U : 0U))};
     if ((s.displayHdrInput.exchange(hdrInput) != hdrInput) && s.displayHdrListener)
     {
         s.displayHdrListener();

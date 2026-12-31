@@ -337,8 +337,8 @@ int wmain(int argc, wchar_t** argv)
         }
         std::array<wchar_t, 80U> title{};
         ::GetWindowTextW(host, title.data(), static_cast<int>(title.size()));
-        const std::wstring expectedTitle{
-            FRANKY_BUILD_LABEL[0] ? std::wstring(L"FrankyRenderer ") + FRANKY_BUILD_LABEL : L"FrankyRenderer"};
+        const std::wstring expectedTitle{FRANKY_BUILD_LABEL[0] ? std::wstring(L"FrankyRenderer ") + FRANKY_BUILD_LABEL
+                                                               : L"FrankyRenderer"};
         if (title.data() != expectedTitle)
         {
             return 12;
@@ -569,9 +569,9 @@ int wmain(int argc, wchar_t** argv)
                 {
                     std::printf("FAIL erase background for %s control %d: %08lX\n",
                                 container == titleControl ? "title"
-                                : container == child   ? "page"
-                                : container == wrapper ? "wrapper"
-                                                       : "button",
+                                : container == child      ? "page"
+                                : container == wrapper    ? "wrapper"
+                                                          : "button",
                                 ::GetDlgCtrlID(container),
                                 ::GetPixel(dc, 0, 0));
                     return 37;

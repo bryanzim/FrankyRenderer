@@ -78,7 +78,8 @@ int main()
     Require(!ValidExtras(extras.extras) && FAILED(ValidateSettings(extras)), "extra background above 1");
     extras = settings;
     extras.extras.values[0] = -2.f;
-    Require(!ValidExtras(extras.extras) && FAILED(ValidateSettings(extras)), "extra background below the default sentinel");
+    Require(!ValidExtras(extras.extras) && FAILED(ValidateSettings(extras)),
+            "extra background below the default sentinel");
 
     auto gamma{settings};
     gamma.displayGammaCurve = 182;

@@ -264,21 +264,20 @@ int main()
                     Require((moved->image.crop.x1 == 1920) && (moved->image.crop.y1 == 1048),
                             "picture of the new size");
                     Require(scaling.TexturesCreated() - textures <= 1, "a new crop needs one texture of the new size");
-                    Require(
-                        (scaling.Get(d3d,
-                                     context.Get(),
-                                     source,
-                                     299,
-                                     1920,
-                                     1080,
-                                     renderParams,
-                                     true,
-                                     false,
-                                     &whole,
-                                     1920,
-                                     1080) == older) &&
-                            (scaling.Evaluations() == evaluated + 1),
-                        "a new crop keeps the driver's processor and the other cached frames");
+                    Require((scaling.Get(d3d,
+                                         context.Get(),
+                                         source,
+                                         299,
+                                         1920,
+                                         1080,
+                                         renderParams,
+                                         true,
+                                         false,
+                                         &whole,
+                                         1920,
+                                         1080) == older) &&
+                                (scaling.Evaluations() == evaluated + 1),
+                            "a new crop keeps the driver's processor and the other cached frames");
                     const auto next{scaling.Get(
                         d3d, context.Get(), cropped, 301, 1920, 1048, renderParams, true, false, &whole, 1920, 1080)};
                     Require(next && (next->index > moved->index), "the next frame gets the next number");

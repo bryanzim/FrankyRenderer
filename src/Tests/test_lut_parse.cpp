@@ -112,7 +112,8 @@ int wmain()
     const auto hdr{folder / L"hdr.cube"};
     WriteText(hdr, Cube(2));
     settings.hdrLutPath = hdr.wstring();
-    Require(SUCCEEDED(PrepareColorAssets(settings, assets)) && assets && assets->hdrLut && (assets->hdrLut->size[0] == 2),
+    Require(SUCCEEDED(PrepareColorAssets(settings, assets)) && assets && assets->hdrLut &&
+                (assets->hdrLut->size[0] == 2),
             "HDR 2-point cube loads");
     settings.hdrLutPath = (folder / L"missing.cube").wstring();
     Require(FAILED(PrepareColorAssets(settings, assets)), "missing HDR LUT is rejected");

@@ -2170,15 +2170,12 @@ struct ProcAmpControl
     float min, max, neutral, step;
 };
 
-static constexpr std::array<ProcAmpControl, 4U> procAmpControls{
-    {{DXVA2_ProcAmp_Brightness, -100, 100, 0, 1},
-     {DXVA2_ProcAmp_Contrast, 0, 2, 1, .01f},
-     {DXVA2_ProcAmp_Hue, -180, 180, 0, 1},
-     {DXVA2_ProcAmp_Saturation, 0, 2, 1, .01f}}};
+static constexpr std::array<ProcAmpControl, 4U> procAmpControls{{{DXVA2_ProcAmp_Brightness, -100, 100, 0, 1},
+                                                                 {DXVA2_ProcAmp_Contrast, 0, 2, 1, .01f},
+                                                                 {DXVA2_ProcAmp_Hue, -180, 180, 0, 1},
+                                                                 {DXVA2_ProcAmp_Saturation, 0, 2, 1, .01f}}};
 
-static void CopyProcAmpField(DXVA2_ProcAmpValues& destination,
-                             const DXVA2_ProcAmpValues& source,
-                             const DWORD flag)
+static void CopyProcAmpField(DXVA2_ProcAmpValues& destination, const DXVA2_ProcAmpValues& source, const DWORD flag)
 {
     if (flag == DXVA2_ProcAmp_Brightness)
     {
@@ -3657,7 +3654,8 @@ HRESULT Renderer::ScheduleFrameOnRefresh(IMediaSample* const sample,
     // Render one frame duration, at least one refresh and at most 100 ms,
     // ahead of the present.
     const double ahead{(std::min)((std::max)(duration, period), 0.1 * frequency.QuadPart)};
-    const auto presentAt{static_cast<REFERENCE_TIME>(std::llround(streamNow + (presentQpc - ahead - qpcNow) / perUnit))};
+    const auto presentAt{
+        static_cast<REFERENCE_TIME>(std::llround(streamNow + (presentQpc - ahead - qpcNow) / perUnit))};
     *start = presentAt;
     *stop = (std::max)(presentAt + 1U, static_cast<REFERENCE_TIME>(until));
     return presentAt > streamNow ? S_FALSE : S_OK;
