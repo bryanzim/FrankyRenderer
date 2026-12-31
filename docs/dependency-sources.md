@@ -10,7 +10,7 @@ libplacebo is built from our fork. FFmpeg, LAV Filters and MPC Video Renderer al
 
   Used internally for local-file enhancement-layer reading/decoding, without replacing the player's DirectShow decoder. The exact configure options are in [dv-ffmpeg.lock.json](../src/deps/dv-ffmpeg.lock.json); the package includes their original FFmpeg license files under `licenses/ffmpeg`. [Build setup](../src/DolbyVision/BUILD.md) verifies the source revision before generating MSVC import libraries.
 
-- [LAV Filters, commit f8fd132f7f9e](https://github.com/bryanzim/LAVFilters/tree/f8fd132f7f9ee078dd82a5b4972b501268eb8f57)
+- [LAV Filters, commit 03b6e5131c65](https://github.com/bryanzim/LAVFilters/tree/03b6e5131c651a5b1225c4ba7bcafab32579c3b2)
 
   Built only for local playback checks. Not packaged.
 
