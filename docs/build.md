@@ -13,7 +13,7 @@ python src/Tools/prepare_dv_dependencies.py --ffmpeg <pinned-FFmpeg-checkout> --
 python src/Tools/package_release.py --output releases/local-packages
 ```
 
-Ninja and the remaining MinGW helper packages are restored from official MSYS2 packages using the checked-in SHA256 lock file. zlib, Little CMS, xxHash, Vulkan, SPIRV-Cross, shaderc, libdovi and FFmpeg are built with MSVC. Git for Windows supplies the FFmpeg configure shell. libdovi needs Rust 1.88 or later plus `cargo-c`. libplacebo is built from our fork commit `17b3c33b0cefbb172aa24aee1787b7e93a2e90f1` with the fork CMake MSVC build and hash-verified Python build tools. The first dependency restore also compiles those libraries; later restores reuse the verified build cache. Build from a path without spaces, or with Windows 8.3 filenames enabled. The scripts locate Visual Studio through `vswhere`; no personal SDK paths are required. Build output is `src/build/bin/FrankyRenderer.ax`. `package_release.py` creates one ZIP for both MPC-BE and PotPlayer with native FrankyRenderer support, without installing or publishing it.
+Ninja and the remaining MinGW helper packages are restored from official MSYS2 packages using the checked-in SHA256 lock file. zlib, Little CMS, xxHash, Vulkan, SPIRV-Cross, shaderc, libdovi and FFmpeg are built with MSVC. Git for Windows supplies the FFmpeg configure shell. libdovi needs Rust 1.88 or later plus `cargo-c`. libplacebo is built from our fork commit `17b3c33b0cefbb172aa24aee1787b7e93a2e90f1` with the fork CMake MSVC build, the local shaderc Vulkan enum probe patch, and hash-verified Python build tools. The first dependency restore also compiles those libraries; later restores reuse the verified build cache. Build from a path without spaces, or with Windows 8.3 filenames enabled. The scripts locate Visual Studio through `vswhere`; no personal SDK paths are required. Build output is `src/build/bin/FrankyRenderer.ax`. `package_release.py` creates one ZIP for both MPC-BE and PotPlayer with native FrankyRenderer support, without installing or publishing it.
 
 The FFmpeg inputs for integrated DV processing are an additional prerequisite. Their exact source commit is pinned in `src/deps/dv-ffmpeg.lock.json` to our FFmpeg fork; the setup step verifies that revision and generates matching MSVC import libraries. See [DV build requirements](../src/DolbyVision/BUILD.md).
 
@@ -45,5 +45,5 @@ cmake --build --preset clang-x86
 python src/Tools/build_installers.py
 ```
 
-The setup files are written to `dist/installers`. Pass `--compiler msvc` or `--compiler clang` to build one of them. The installers register the filter; they do not replace the ZIP produced by `package_release.py`.
+The setup files are written to `dist`. Pass `--compiler msvc` or `--compiler clang` to build one of them. The installers register the filter; they do not replace the ZIP produced by `package_release.py`.
 

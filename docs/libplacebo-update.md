@@ -17,7 +17,9 @@ Our renderer-side screenshot correction is retained.
   libplacebo locally through `src/Tools/build_libplacebo.py` with MSVC CMake. A verified
   cache avoids rebuilding unchanged inputs. The renderer changes already live on the
   pinned fork, including the MinGW DXGI format-name guards and the Vulkan test
-  prototype include order.
+  prototype include order. One local CMake patch,
+  `src/deps/patches/libplacebo/shaderc-cmake-enum.patch`, makes the shaderc Vulkan
+  1.3/1.4 probe accept enum constants so MSVC builds keep SPIR-V 1.6 with Vulkan 1.3.
 - The matching API-420 headers, DLL and MSVC import definition are used together.
   Packaged `libplacebo-420.dll` retains the user-facing name `VideoProcessing.dll`.
 - Frame-mixing timestamps use the upstream double-precision representation.
