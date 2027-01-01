@@ -1,6 +1,6 @@
 # Runtime dependency sources
 
-libplacebo is built from our fork. FFmpeg, LAV Filters and MPC Video Renderer also come from our forks. The remaining runtime libraries are built from the latest tagged GitHub sources. The MinGW compiler runtime stays on hash-verified MSYS2 packages. The local recipes are `src/Tools/build_libplacebo.py` and `src/Tools/build_runtime.py`, with source, compiler and Python tool locks under `src/deps/`. Download links are provided below; the [machine-readable manifest](dependency-sources.json) records the same URLs, sizes and SHA-256 checksums. The [runtime names](runtime-names.md) document the DLL names used in the installation package.
+libplacebo is built from our fork. FFmpeg, LAV Filters and MPC Video Renderer also come from our forks. The remaining runtime libraries are built from the latest tagged GitHub sources. libplacebo, those libraries and FFmpeg are compiled with MSVC. Git for Windows supplies the FFmpeg configure shell. The local recipes are `src/Tools/build_libplacebo.py` and `src/Tools/build_runtime.py`, with source, compiler and Python tool locks under `src/deps/`. Download links are provided below; the [machine-readable manifest](dependency-sources.json) records the same URLs, sizes and SHA-256 checksums. The [runtime names](runtime-names.md) document the DLL names used in the installation package.
 
 - [libplacebo 7.420.0 with our patches, commit 17b3c33b0cef](https://codeload.github.com/bryanzim/libplacebo/tar.gz/17b3c33b0cefbb172aa24aee1787b7e93a2e90f1)
 

@@ -16,6 +16,8 @@ import sys
 import tarfile
 import urllib.request
 
+from build_runtime import cmake_build_msvc, host_ninja, msvc_environment, native_prefix_for, require_native_runtime
+
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / "build" / "libplacebo-runtime"
 CACHE = ROOT / "deps" / "packages"
@@ -91,7 +93,7 @@ def main():
         raise RuntimeError("The pinned libplacebo build tools require Windows x64 and CPython 3.15 or later")
     lock_paths = [ROOT / "deps" / name for name in (
         "libplacebo-source.lock.json", "libplacebo-build.lock.json", "libplacebo-python.lock.json")]
-    source, tools, wheels = [json.loads(p.read_text()) for p in lock_paths]
+    source, _tools, wheels = [json.loads(p.read_text()) for p in lock_paths]
     if source.get("patches_applied"):
         patches = [PATCHES / name for name in source.get("local_patches") or []]
     else:
@@ -108,17 +110,9 @@ def main():
         record = json.loads(stamp.read_text())
         if record.get("key") == key and record.get("sha256") == digest(library):
             deploy(stage, source)
+            require_native_runtime(SDK / "bin" / f"libplacebo-{source['api']}.dll")
             print("Restored pinned libplacebo", source["version"], source["commit"][:12])
             return
-
-    compiler = WORK / "toolchain"
-    for item in tools:
-        package = cached(item["url"], item["sha256"])
-        with tarfile.open(package, "r:zst") as archive:
-            archive.extractall(compiler, filter="data")
-        print("Verified build tool", item["package"], flush=True)
-    # Runtime headers/import libraries are supplied by fetch_dependencies.py.
-    shutil.copytree(SDK, compiler / "ucrt64", dirs_exist_ok=True)
 
     python_tools = WORK / "python-tools"
     wheel_cache = WORK / "wheels"
@@ -151,32 +145,59 @@ def main():
         archive.extractall(WORK, filter="data")
     for patch in patches:
         apply_patch(WORK / ("libplacebo-" + source["commit"]), patch)
-    work = short_path(WORK)
-    prefix = work / "toolchain" / "ucrt64"
-    environment = dict(os.environ)
-    environment.update(PATH=str(prefix / "bin") + os.pathsep + environment.get("PATH", ""),
-                       PYTHONPATH=str(work / "python-tools"), CC="gcc", CXX="g++",
-                       GIT_CEILING_DIRECTORIES=str(WORK),
-                       PKG_CONFIG=str(prefix / "bin" / "pkgconf.exe"),
-                       PKG_CONFIG_PATH=str(prefix / "lib" / "pkgconfig"))
-    # Meson build directories are tied to their original source directory.
-    # Keep separate directories when updating the pinned upstream commit.
-    build = work / ("compiled-" + source["commit"][:12])
-    command = [sys.executable, "-m", "mesonbuild.mesonmain", "setup"]
-    if (build / "meson-private" / "coredata.dat").exists():
-        command.append("--reconfigure")
-    command += [str(build), str(work / ("libplacebo-" + source["commit"])), "--prefix", str(work / "stage"),
-                "--buildtype", "release", "-Ddefault_library=shared", "-Ddemos=false", "-Dtests=true",
-                "-Dbench=false", "-Dxxhash=enabled", "-Dglslang=disabled",
-                "-Dvulkan-registry=" + str(prefix / "share" / "vulkan" / "registry" / "vk.xml")]
-    subprocess.run(command, env=environment, check=True)
-    ninja = str(prefix / "bin" / "ninja.exe")
-    subprocess.run([ninja, "-C", str(build), "-j", "4"], env=environment, check=True)
-    subprocess.run([ninja, "-C", str(build), "install"], env=environment, check=True)
+    build_cmake(
+        "x64",
+        WORK / ("libplacebo-" + source["commit"]),
+        WORK / ("compiled-msvc-" + source["commit"][:12]),
+        stage,
+        native_prefix_for("x64"),
+        python_tools,
+    )
     stamp.write_text(json.dumps(dict(key=key, sha256=digest(library), commit=source["commit"],
                                      patches=[p.name for p in patches]), indent=2))
     deploy(stage, source)
+    require_native_runtime(SDK / "bin" / f"libplacebo-{source['api']}.dll")
     print("Built pinned libplacebo", source["version"], source["commit"][:12])
+
+
+def build_cmake(
+    arch: str,
+    source_dir: Path,
+    build: Path,
+    stage: Path,
+    prefix: Path,
+    python_tools: Path,
+) -> None:
+    if stage.exists():
+        shutil.rmtree(stage)
+    environment = msvc_environment(arch)
+    environment["PYTHONPATH"] = str(python_tools) + os.pathsep + environment.get("PYTHONPATH", "")
+    environment["PATH"] = str(python_tools) + os.pathsep + environment.get("PATH", "")
+    cmake_build_msvc(
+        source_dir,
+        build,
+        stage,
+        host_ninja(),
+        environment,
+        [
+            "-DBUILD_SHARED_LIBS=ON",
+            "-DPL_TESTS=OFF",
+            "-DPL_FETCH_DEPS=OFF",
+            "-DPL_GLSLANG=OFF",
+            "-DPL_SHADERC=ON",
+            "-DPL_LCMS=ON",
+            "-DPL_LIBDOVI=ON",
+            "-DPL_XXHASH=ON",
+            "-DPL_VULKAN=ON",
+            "-DPL_D3D11=ON",
+            "-DPL_OPENGL=ON",
+            f"-DPL_PYTHON={sys.executable}",
+            f"-DCMAKE_PREFIX_PATH={prefix}",
+            f"-DCMAKE_INCLUDE_PATH={prefix / 'include'}",
+            f"-DCMAKE_LIBRARY_PATH={prefix / 'lib'}",
+            "-DPL_VULKAN_REGISTRY=" + str(prefix / "share" / "vulkan" / "registry" / "vk.xml"),
+        ],
+    )
 
 
 def deploy(stage, source):
@@ -186,8 +207,12 @@ def deploy(stage, source):
     for leftover in (SDK / "bin").glob("libplacebo-*.dll"):
         if leftover.name != name:
             leftover.unlink()
-    shutil.copy2(stage / "lib" / "libplacebo.dll.a", SDK / "lib" / "libplacebo.dll.a")
-    shutil.copy2(stage / "lib" / "pkgconfig" / "libplacebo.pc", SDK / "lib" / "pkgconfig" / "libplacebo.pc")
+    import_lib = stage / "lib" / f"libplacebo-{source['api']}.lib"
+    if not import_lib.is_file():
+        import_lib = stage / "lib" / "placebo.lib"
+    if import_lib.is_file():
+        (SDK / "lib").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(import_lib, SDK / "lib" / import_lib.name)
     notices = SDK / "share" / "licenses" / "libplacebo"
     notices.mkdir(parents=True, exist_ok=True)
     original = WORK / ("libplacebo-" + source["commit"])
@@ -201,7 +226,7 @@ def deploy(stage, source):
         shutil.copy2(patch, notices / "patches" / patch.name)
     xxhash_license = SDK / "share" / "licenses" / "xxhash" / "LICENSE"
     if not xxhash_license.is_file():
-        xxhash_license = WORK / "toolchain/ucrt64/share/licenses/xxhash/LICENSE"
+        raise FileNotFoundError("xxHash license was not restored")
     shutil.copy2(xxhash_license, notices / "xxhash-LICENSE")
     shutil.copy2(WORK / "python-tools/glad2-2.0.8.dist-info/LICENSE", notices / "glad-LICENSE")
 

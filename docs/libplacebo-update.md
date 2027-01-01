@@ -10,12 +10,13 @@ Our renderer-side screenshot correction is retained.
 ## Integration
 
 - `src/deps/libplacebo-source.lock.json` pins the original source archive and SHA-256.
-- `src/deps/libplacebo-build.lock.json` pins the local GCC toolchain packages.
-- `src/deps/libplacebo-python.lock.json` pins the Meson/glad code-generation tools.
+- `src/deps/libplacebo-build.lock.json` pins the local MinGW toolchain packages used
+  to restore Ninja.
+- `src/deps/libplacebo-python.lock.json` pins the glad/Jinja code-generation tools.
 - `python src/Tools/fetch_dependencies.py` restores the runtime dependencies and builds
-  libplacebo locally through `src/Tools/build_libplacebo.py`. A verified cache avoids
-  rebuilding unchanged inputs. The renderer changes already live on the pinned
-  fork, including the MinGW DXGI format-name guards and the Vulkan test
+  libplacebo locally through `src/Tools/build_libplacebo.py` with MSVC CMake. A verified
+  cache avoids rebuilding unchanged inputs. The renderer changes already live on the
+  pinned fork, including the MinGW DXGI format-name guards and the Vulkan test
   prototype include order.
 - The matching API-420 headers, DLL and MSVC import definition are used together.
   Packaged `libplacebo-420.dll` retains the user-facing name `VideoProcessing.dll`.

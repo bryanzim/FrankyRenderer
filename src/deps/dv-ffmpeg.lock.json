@@ -9,9 +9,9 @@
     "libavutil/avutil-lav-61.dll"
   ],
   "configure": [
-    "--target-os=mingw32",
+    "--toolchain=msvc",
     "--arch=x86_64",
-    "--cc=gcc",
+    "--cc=cl",
     "--enable-shared",
     "--disable-static",
     "--build-suffix=-lav",

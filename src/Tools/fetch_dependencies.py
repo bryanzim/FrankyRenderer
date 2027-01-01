@@ -2,8 +2,8 @@
 and compile the pinned libplacebo fork.
 
 Python 3.15+ supplies tar.zst support. No global MSYS2 installation is needed.
-The compiler runtime DLLs stay on the MSYS2 packages; the remaining renderer
-libraries are built from deps/runtime-sources.lock.json.
+The remaining renderer libraries are built from
+deps/runtime-sources.lock.json with MSVC. FFmpeg is compiled with MSVC as well.
 """
 import hashlib,json,pathlib,tarfile,urllib.request
 ROOT=pathlib.Path(__file__).resolve().parents[1]
