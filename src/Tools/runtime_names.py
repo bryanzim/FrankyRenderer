@@ -24,16 +24,19 @@ RUNTIME_NAMES = {
     "libz.dll": "Compression.dll",
     "liblcms2-2.dll": "ColorManagement.dll",
     "liblcms2.dll": "ColorManagement.dll",
+    "lcms2.dll": "ColorManagement.dll",
     "libshaderc_shared.dll": "ShaderCompiler.dll",
+    "shaderc_shared.dll": "ShaderCompiler.dll",
     "libspirv-cross-c-shared.dll": "ShaderTranslator.dll",
+    "spirv-cross-c-shared.dll": "ShaderTranslator.dll",
     "vulkan-1.dll": "VulkanLoader.dll",
     "libstdc++-6.dll": "CppRuntime.dll",
     "libgcc_s_seh-1.dll": "CompilerRuntime.dll",
     "libgcc_s_dw2-1.dll": "CompilerRuntime.dll",
     "libwinpthread-1.dll": "Threading.dll",
 }
-# Win32 libplacebo imports the original MinGW filename, while the renderer
-# imports libdovi.dll. Both become DolbyVision.dll in a package.
+# libplacebo imports dovi.dll, while the renderer imports libdovi.dll.
+# Both become DolbyVision.dll in a package.
 WIN32_IMPORT_ALIASES = {
     "dovi.dll": "DolbyVision.dll",
 }

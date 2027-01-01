@@ -9,14 +9,14 @@ through `src/Tools/runtime_names.py` when assembling the installation package.
 | libplacebo-420.dll | VideoProcessing.dll |
 | libdovi.dll / dovi.dll | DolbyVision.dll |
 | libz-1.dll / libz.dll (Win32) | Compression.dll |
-| liblcms2-2.dll / liblcms2.dll | ColorManagement.dll |
-| libshaderc_shared.dll | ShaderCompiler.dll |
-| libspirv-cross-c-shared.dll | ShaderTranslator.dll |
+| liblcms2-2.dll / liblcms2.dll / lcms2.dll | ColorManagement.dll |
+| libshaderc_shared.dll / shaderc_shared.dll | ShaderCompiler.dll |
+| libspirv-cross-c-shared.dll / spirv-cross-c-shared.dll | ShaderTranslator.dll |
 | vulkan-1.dll | VulkanLoader.dll |
-| libstdc++-6.dll | CppRuntime.dll |
-| libgcc_s_seh-1.dll | CompilerRuntime.dll |
-| libgcc_s_dw2-1.dll (Win32) | CompilerRuntime.dll |
-| libwinpthread-1.dll | Threading.dll |
+| libstdc++-6.dll | CppRuntime.dll (packaged only if a library still imports it) |
+| libgcc_s_seh-1.dll | CompilerRuntime.dll (packaged only if a library still imports it) |
+| libgcc_s_dw2-1.dll (Win32) | CompilerRuntime.dll (packaged only if a library still imports it) |
+| libwinpthread-1.dll | Threading.dll (packaged only if a library still imports it) |
 | avcodec-lav-63.dll | VideoCodec.dll |
 | avformat-lav-63.dll | MediaContainer.dll |
 | avutil-lav-61.dll | MediaUtil.dll |

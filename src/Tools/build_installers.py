@@ -127,7 +127,7 @@ def compile_installer(tag: str, stage: Path, output: Path, iscc: Path) -> Path:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", choices=("msvc", "clang", "all"), default="all")
-    parser.add_argument("--output", type=Path, default=REPO / "dist" / "installers")
+    parser.add_argument("--output", type=Path, default=REPO / "dist")
     parser.add_argument("--stage", type=Path, default=REPO / "dist" / "installers")
     args = parser.parse_args()
     tags = ("msvc", "clang") if args.compiler == "all" else (args.compiler,)

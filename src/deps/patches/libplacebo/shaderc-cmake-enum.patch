@@ -1,0 +1,24 @@
+--- a/cmake/Dependencies.cmake
++++ b/cmake/Dependencies.cmake
+@@ -173,8 +173,20 @@
+ if(PL_HAVE_SHADERC)
+     pl_add_sources(glsl spirv_shaderc.c)
+     set(CMAKE_REQUIRED_LIBRARIES ${pl_shaderc})
+-    check_symbol_exists(shaderc_env_version_vulkan_1_4 shaderc/shaderc.h pl_shaderc_vk14)
+-    check_symbol_exists(shaderc_env_version_vulkan_1_3 shaderc/shaderc.h pl_shaderc_vk13)
++    # shaderc_env_version_vulkan_* are enum constants. check_symbol_exists takes
++    # their address, and MSVC rejects that with C2101, so a CMake build would
++    # treat shaderc as Vulkan 1.2 only. libplacebo then keeps SPIR-V 1.6 while
++    # falling back to Vulkan 1.2, and shader optimization fails.
++    include(CheckCSourceCompiles)
++    check_c_source_compiles("
++#include <shaderc/shaderc.h>
++int main(void) { return shaderc_env_version_vulkan_1_4 == 0; }
++" pl_shaderc_vk14)
++    check_c_source_compiles("
++#include <shaderc/shaderc.h>
++int main(void) { return shaderc_env_version_vulkan_1_3 == 0; }
++" pl_shaderc_vk13)
+     unset(CMAKE_REQUIRED_LIBRARIES)
+     if(pl_shaderc_vk14)
+         list(APPEND PL_INTERNAL_DEFS PL_HAVE_SHADERC_VK_1_4)

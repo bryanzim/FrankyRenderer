@@ -18,6 +18,9 @@ import tarfile
 import time
 import urllib.request
 
+from build_ffmpeg import MSVC_BUILD_ID, build as build_ffmpeg_runtime
+from build_runtime import require_native_runtime
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
 CACHE = ROOT / "deps" / "packages"
@@ -27,9 +30,6 @@ WORK = ROOT / "build" / "win32-deps"
 LOCK = ROOT / "deps" / "packages-win32.lock.json"
 SOURCE = json.loads((ROOT / "deps" / "libplacebo-source.lock.json").read_text(encoding="utf-8"))
 FFMPEG_LOCK = json.loads((ROOT / "deps" / "dv-ffmpeg.lock.json").read_text(encoding="utf-8"))
-# GCC assumes a 16-byte stack. MSVC and Clang-cl Win32 callers keep 4-byte
-# alignment, so FFmpeg functions that store SSE values on the stack realign on entry.
-WIN32_FFMPEG_CFLAGS = "-mstackrealign"
 PATCHES = ROOT / "deps" / "patches" / "libplacebo"
 HOST_TOOLS = ROOT / "build" / "libplacebo-runtime"
 
@@ -119,10 +119,10 @@ def apply_patch(source: pathlib.Path, patch: pathlib.Path) -> None:
 
 def host_python_tools() -> pathlib.Path:
     tools = HOST_TOOLS / "python-tools"
-    ninja = HOST_TOOLS / "toolchain" / "ucrt64" / "bin" / "ninja.exe"
-    meson = tools / "mesonbuild"
-    if not tools.exists() or not ninja.exists() or not meson.exists():
-        raise RuntimeError("Restore x64 libplacebo first so the host Meson/Ninja tools exist")
+    jinja = tools / "jinja2"
+    glad = tools / "glad"
+    if not tools.exists() or not jinja.exists() or not glad.exists():
+        raise RuntimeError("Restore x64 libplacebo first so the host Python build tools exist")
     return tools
 
 
@@ -135,6 +135,7 @@ def selected_patches() -> list[pathlib.Path]:
 def placebo_build_key() -> str:
     digest = hashlib.sha256()
     digest.update(SOURCE["commit"].encode("ascii"))
+    digest.update(b"-msvc-cmake")
     for patch in selected_patches():
         digest.update(patch.name.encode("ascii"))
         digest.update(patch.read_bytes())
@@ -158,54 +159,11 @@ def build_libplacebo() -> None:
     for patch in selected_patches():
         apply_patch(source_dir, patch)
 
-    prefix = MSYS
-    cross = WORK / "i686-cross.ini"
-    gcc = prefix / "bin" / "gcc.exe"
-    gxx = prefix / "bin" / "g++.exe"
-    ar = prefix / "bin" / "ar.exe"
-    strip = prefix / "bin" / "strip.exe"
-    windres = prefix / "bin" / "windres.exe"
-    pkgconf = prefix / "bin" / "pkgconf.exe"
-    cross.write_text(
-        "\n".join(
-            [
-                "[binaries]",
-                f"c = '{gcc.as_posix()}'",
-                f"cpp = '{gxx.as_posix()}'",
-                f"ar = '{ar.as_posix()}'",
-                f"strip = '{strip.as_posix()}'",
-                f"windres = '{windres.as_posix()}'",
-                f"pkg-config = '{pkgconf.as_posix()}'",
-                "[host_machine]",
-                "system = 'windows'",
-                "cpu_family = 'x86'",
-                "cpu = 'i686'",
-                "endian = 'little'",
-                "",
-            ]
-        ),
-        encoding="utf-8",
-    )
-    build = WORK / "libplacebo-build"
+    from build_libplacebo import build_cmake
+
     stage = WORK / "libplacebo-stage"
-    if build.exists():
-        shutil.rmtree(build)
-    if stage.exists():
-        shutil.rmtree(stage)
-    environment = dict(os.environ)
-    environment["PATH"] = str(prefix / "bin") + os.pathsep + str(HOST_TOOLS / "toolchain" / "ucrt64" / "bin") + os.pathsep + environment.get("PATH", "")
-    environment["PYTHONPATH"] = str(tools)
-    environment["PKG_CONFIG"] = str(pkgconf)
-    environment["PKG_CONFIG_PATH"] = str(prefix / "lib" / "pkgconfig")
-    meson = [sys.executable, "-m", "mesonbuild.mesonmain", "setup", str(build), str(source_dir),
-             "--prefix", str(stage), "--buildtype", "release", "--cross-file", str(cross),
-             "-Ddefault_library=shared", "-Ddemos=false", "-Dtests=false", "-Dbench=false",
-             "-Dxxhash=enabled", "-Dglslang=disabled",
-             "-Dvulkan-registry=" + str(prefix / "share" / "vulkan" / "registry" / "vk.xml")]
-    subprocess.run(meson, env=environment, check=True)
-    ninja = str(HOST_TOOLS / "toolchain" / "ucrt64" / "bin" / "ninja.exe")
-    subprocess.run([ninja, "-C", str(build), "-j", "4"], env=environment, check=True)
-    subprocess.run([ninja, "-C", str(build), "install"], env=environment, check=True)
+    from build_runtime import native_prefix_for
+    build_cmake("win32", source_dir, WORK / "libplacebo-build", stage, native_prefix_for("win32"), tools)
     shutil.copytree(stage / "include" / "libplacebo", MSYS / "include" / "libplacebo", dirs_exist_ok=True)
     name = f"libplacebo-{SOURCE['api']}.dll"
     shutil.copy2(stage / "bin" / name, MSYS / "bin" / name)
@@ -216,6 +174,7 @@ def build_libplacebo() -> None:
     for leftover in MSYS.glob("libplacebo-*.stamp"):
         if leftover.name != f"libplacebo-{SOURCE['api']}.stamp":
             leftover.unlink()
+    require_native_runtime(MSYS / "bin" / name)
     print("Built Win32 libplacebo", SOURCE["version"], flush=True)
 
 
@@ -255,53 +214,9 @@ def ffmpeg_source() -> pathlib.Path:
     return destination
 
 
-def git_bash() -> pathlib.Path:
-    git = shutil.which("git")
-    if git:
-        for folder in pathlib.Path(git).resolve().parents:
-            if (folder / "bin" / "bash.exe").exists() and (folder / "usr" / "bin").exists():
-                return folder
-    raise RuntimeError("Git for Windows (bash) is required to configure FFmpeg")
-
-
 def build_ffmpeg() -> None:
     source = ffmpeg_source()
-    work = WORK / "ffmpeg-build"
-    if work.exists():
-        shutil.rmtree(work)
-    shutil.copytree(source, work, ignore=shutil.ignore_patterns(".git"))
-    make_pkg = None
-    nasm_pkg = None
-    for item in json.loads((ROOT / "deps" / "ffmpeg-build.lock.json").read_text(encoding="utf-8")):
-        package = cached(item["url"], item["sha256"])
-        extract_package(package, WORK / "ffmpeg-tools")
-        if item["package"].endswith("-make"):
-            make_pkg = package
-        if item["package"].endswith("-nasm"):
-            nasm_pkg = package
-    if make_pkg is None or nasm_pkg is None:
-        raise RuntimeError("FFmpeg make/nasm packages are missing from the lock")
-    git = git_bash()
-    environment = dict(os.environ)
-    environment["PATH"] = os.pathsep.join(
-        [
-            str(MSYS / "bin"),
-            str(WORK / "ffmpeg-tools" / "ucrt64" / "bin"),
-            str(git / "usr" / "bin"),
-            environment.get("PATH", ""),
-        ]
-    )
-    options = []
-    for option in FFMPEG_LOCK["configure"]:
-        if option == "--arch=x86_64":
-            options.append("--arch=x86")
-        else:
-            options.append(option)
-    options += ["--extra-ldflags=-static-libgcc", "--extra-cflags=" + WIN32_FFMPEG_CFLAGS]
-    configure = "./configure " + " ".join("'" + option + "'" for option in options)
-    bash = str(git / "bin" / "bash.exe")
-    subprocess.run([bash, "-c", configure], cwd=work, env=environment, check=True)
-    subprocess.run([bash, "-c", "mingw32-make -j4"], cwd=work, env=environment, check=True)
+    runtime = build_ffmpeg_runtime(source, "win32")
     if LAV.exists():
         shutil.rmtree(LAV)
     for name in ("include", "bin", "lib", "licenses"):
@@ -314,15 +229,12 @@ def build_ffmpeg() -> None:
     (LAV / "include" / "libavutil" / "avconfig.h").write_text(
         "#define AV_HAVE_BIGENDIAN 0\n#define AV_HAVE_FAST_UNALIGNED 1\n", encoding="utf-8"
     )
-    built = {
-        "avcodec-lav-63.dll": work / "libavcodec" / "avcodec-lav-63.dll",
-        "avformat-lav-63.dll": work / "libavformat" / "avformat-lav-63.dll",
-        "avutil-lav-61.dll": work / "libavutil" / "avutil-lav-61.dll",
-    }
-    for name, path in built.items():
-        shutil.copy2(path, LAV / "bin" / name)
+    for library in FFMPEG_LOCK["libraries"]:
+        name = pathlib.Path(library).name
+        shutil.copy2(runtime / name, LAV / "bin" / name)
+        require_native_runtime(LAV / "bin" / name)
     (LAV / ".commit").write_text(FFMPEG_LOCK["commit"] + "\n", encoding="ascii")
-    (LAV / ".cflags").write_text(WIN32_FFMPEG_CFLAGS + "\n", encoding="ascii")
+    (LAV / ".cflags").write_text(MSVC_BUILD_ID + "\n", encoding="ascii")
     print("Built Win32 lavffmpeg", FFMPEG_LOCK["commit"][:12], flush=True)
 
 
@@ -388,6 +300,8 @@ def main() -> int:
         alias_libdovi()
     if not placebo_is_current():
         build_libplacebo()
+    else:
+        require_native_runtime(MSYS / "bin" / f"libplacebo-{SOURCE['api']}.dll")
     stamp = LAV / ".commit"
     flags = LAV / ".cflags"
     if (
@@ -395,7 +309,7 @@ def main() -> int:
         or not stamp.is_file()
         or stamp.read_text(encoding="ascii").strip() != FFMPEG_LOCK["commit"]
         or not flags.is_file()
-        or flags.read_text(encoding="ascii").strip() != WIN32_FFMPEG_CFLAGS
+        or flags.read_text(encoding="ascii").strip() != MSVC_BUILD_ID
     ):
         build_ffmpeg()
     write_import_libs()

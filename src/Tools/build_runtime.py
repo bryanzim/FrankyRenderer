@@ -1,9 +1,9 @@
 """Build the pinned runtime libraries from tagged GitHub sources.
 
-The MinGW compiler stays on the hash-verified MSYS2 toolchain packages. zlib,
 Little CMS, xxHash, Vulkan-Headers, Vulkan-Loader, SPIRV-Cross, shaderc and
-libdovi are compiled from the commits in deps/runtime-sources.lock.json and
-installed into the architecture prefix used by the renderer.
+libdovi are compiled with MSVC. zlib is also built with MSVC for the packaged
+DLL, and a MinGW static zlib is kept for the FFmpeg link. The MinGW compiler
+stays on the hash-verified MSYS2 toolchain packages.
 """
 
 from __future__ import annotations
@@ -55,6 +55,21 @@ def sources() -> dict[str, dict]:
 
 def prefix_for(arch: str) -> pathlib.Path:
     return ROOT / "deps" / "msys" / ("ucrt64" if arch == "x64" else "mingw32")
+
+
+def native_prefix_for(arch: str) -> pathlib.Path:
+    return ROOT / "deps" / "native" / arch
+
+
+def merge_tree(source: pathlib.Path, destination: pathlib.Path) -> None:
+    if not source.exists():
+        return
+    for path in source.rglob("*"):
+        if not path.is_file():
+            continue
+        target = destination / path.relative_to(source)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, target)
 
 
 def stamp_path(prefix: pathlib.Path) -> pathlib.Path:
@@ -164,6 +179,53 @@ def copy_license(source: pathlib.Path, prefix: pathlib.Path, name: str) -> None:
             return
 
 
+def find_vsroot() -> pathlib.Path:
+    vswhere = pathlib.Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Microsoft Visual Studio" / "Installer" / "vswhere.exe"
+    if not vswhere.is_file():
+        raise RuntimeError("Visual Studio Installer vswhere.exe was not found")
+    root = subprocess.check_output(
+        [
+            str(vswhere),
+            "-latest",
+            "-products",
+            "*",
+            "-requires",
+            "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+            "-property",
+            "installationPath",
+        ],
+        text=True,
+    ).strip()
+    if not root:
+        raise RuntimeError("Visual Studio with the MSVC x86/x64 tools was not found")
+    return pathlib.Path(root)
+
+
+def msvc_environment(arch: str) -> dict[str, str]:
+    vcvars = find_vsroot() / "VC" / "Auxiliary" / "Build" / "vcvarsall.bat"
+    if not vcvars.is_file():
+        raise RuntimeError("Visual Studio vcvarsall.bat was not found")
+    arch_arg = "x64" if arch == "x64" else "x86"
+    completed = subprocess.run(
+        f'"{vcvars}" {arch_arg} && set',
+        shell=True,
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    environment = dict(os.environ)
+    for line in completed.stdout.splitlines():
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        environment[key] = value
+    if "VCToolsInstallDir" not in environment and "VCTOOLSINSTALLDIR" not in {key.upper() for key in environment}:
+        raise RuntimeError("Visual Studio MSVC environment was not loaded")
+    return environment
+
+
 def cmake_build(
     source: pathlib.Path,
     build: pathlib.Path,
@@ -171,6 +233,7 @@ def cmake_build(
     compiler: pathlib.Path,
     ninja: pathlib.Path,
     options: list[str],
+    static_libstdcxx: bool = False,
 ) -> None:
     if build.exists():
         shutil.rmtree(build)
@@ -197,9 +260,72 @@ def cmake_build(
         "-DCMAKE_INSTALL_INCLUDEDIR=include",
         *options,
     ]
+    if static_libstdcxx:
+        configure.append("-DCMAKE_SHARED_LINKER_FLAGS=-static-libstdc++")
     subprocess.run(configure, env=environment, check=True)
     subprocess.run(["cmake", "--build", str(build), "--config", "Release"], env=environment, check=True)
     subprocess.run(["cmake", "--install", str(build), "--config", "Release"], env=environment, check=True)
+
+
+def cmake_build_msvc(
+    source: pathlib.Path,
+    build: pathlib.Path,
+    prefix: pathlib.Path,
+    ninja: pathlib.Path,
+    environment: dict[str, str],
+    options: list[str],
+) -> None:
+    if build.exists():
+        shutil.rmtree(build)
+    configure = [
+        "cmake",
+        "-S",
+        str(source),
+        "-B",
+        str(build),
+        "-G",
+        "Ninja",
+        "-DCMAKE_BUILD_TYPE=Release",
+        f"-DCMAKE_INSTALL_PREFIX={prefix}",
+        "-DCMAKE_C_COMPILER=cl",
+        "-DCMAKE_CXX_COMPILER=cl",
+        f"-DCMAKE_MAKE_PROGRAM={ninja}",
+        f"-DCMAKE_PREFIX_PATH={prefix}",
+        "-DCMAKE_INSTALL_LIBDIR=lib",
+        "-DCMAKE_INSTALL_BINDIR=bin",
+        "-DCMAKE_INSTALL_INCLUDEDIR=include",
+        "-DCMAKE_POLICY_DEFAULT_CMP0091=NEW",
+        "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded",
+        *options,
+    ]
+    subprocess.run(configure, env=environment, check=True)
+    subprocess.run(["cmake", "--build", str(build), "--config", "Release"], env=environment, check=True)
+    subprocess.run(["cmake", "--install", str(build), "--config", "Release"], env=environment, check=True)
+
+
+def require_native_runtime(dll: pathlib.Path) -> None:
+    import pefile
+
+    pe = pefile.PE(str(dll), fast_load=True)
+    pe.parse_data_directories(directories=[pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_IMPORT"]])
+    imports = [entry.dll.decode("ascii").lower() for entry in getattr(pe, "DIRECTORY_ENTRY_IMPORT", [])]
+    pe.close()
+    blocked = (
+        "libstdc++-6.dll",
+        "libgcc_s_seh-1.dll",
+        "libgcc_s_dw2-1.dll",
+        "libwinpthread-1.dll",
+        "vcruntime140.dll",
+        "vcruntime140_1.dll",
+        "msvcp140.dll",
+    )
+    found = [name for name in blocked if name in imports]
+    if found:
+        raise RuntimeError(dll.name + " still imports " + ", ".join(found))
+
+
+def require_static_libstdcxx(dll: pathlib.Path) -> None:
+    require_native_runtime(dll)
 
 
 def first_existing(paths: list[pathlib.Path]) -> pathlib.Path | None:
@@ -219,9 +345,9 @@ def normalize_zlib(prefix: pathlib.Path) -> None:
     dll = first_existing(
         [
             prefix / "bin" / "libz.dll",
+            prefix / "bin" / "zlib.dll",
             prefix / "bin" / "zlib1.dll",
             prefix / "bin" / "libzlib1.dll",
-            prefix / "bin" / "zlib.dll",
             prefix / "bin" / "libz-1.dll",
         ]
     )
@@ -236,28 +362,32 @@ def normalize_zlib(prefix: pathlib.Path) -> None:
             prefix / "lib" / "libzs.a",
             prefix / "lib" / "libzlibstatic.a",
             prefix / "lib" / "zlibstatic.a",
+            prefix / "lib" / "libz.lib",
+            prefix / "lib" / "zlibstatic.lib",
         ]
     )
     if static is None:
         raise FileNotFoundError("zlib static library was not installed")
-    alias_file(static, prefix / "lib" / "libz.a")
+    if static.suffix.lower() == ".a":
+        alias_file(static, prefix / "lib" / "libz.a")
 
 
 def normalize_lcms2(prefix: pathlib.Path) -> None:
     dll = first_existing(
         [
-            prefix / "bin" / "liblcms2.dll",
             prefix / "bin" / "lcms2.dll",
+            prefix / "bin" / "liblcms2.dll",
             prefix / "bin" / "liblcms2-2.dll",
         ]
     )
     if dll is None:
         raise FileNotFoundError("Little CMS DLL was not installed")
+    alias_file(dll, prefix / "bin" / "liblcms2.dll")
     alias_file(dll, prefix / "bin" / "liblcms2-2.dll")
     plugin = first_existing(
         [
-            prefix / "bin" / "liblcms2_fast_float.dll",
             prefix / "bin" / "lcms2_fast_float.dll",
+            prefix / "bin" / "liblcms2_fast_float.dll",
             prefix / "bin" / "liblcms2_fast_float-2.dll",
         ]
     )
@@ -268,8 +398,8 @@ def normalize_lcms2(prefix: pathlib.Path) -> None:
 def normalize_shaderc(prefix: pathlib.Path) -> None:
     dll = first_existing(
         [
-            prefix / "bin" / "libshaderc_shared.dll",
             prefix / "bin" / "shaderc_shared.dll",
+            prefix / "bin" / "libshaderc_shared.dll",
         ]
     )
     if dll is None:
@@ -280,8 +410,8 @@ def normalize_shaderc(prefix: pathlib.Path) -> None:
 def normalize_spirv_cross(prefix: pathlib.Path) -> None:
     dll = first_existing(
         [
-            prefix / "bin" / "libspirv-cross-c-shared.dll",
             prefix / "bin" / "spirv-cross-c-shared.dll",
+            prefix / "bin" / "libspirv-cross-c-shared.dll",
         ]
     )
     if dll is None:
@@ -323,22 +453,23 @@ def ensure_cargo_c() -> pathlib.Path:
 
 
 def rust_target(arch: str) -> str:
-    return "x86_64-pc-windows-gnu" if arch == "x64" else "i686-pc-windows-gnu"
+    return "x86_64-pc-windows-msvc" if arch == "x64" else "i686-pc-windows-msvc"
 
 
-def build_libdovi(source: pathlib.Path, prefix: pathlib.Path, compiler: pathlib.Path, arch: str) -> None:
+def build_libdovi(source: pathlib.Path, prefix: pathlib.Path, environment: dict[str, str], arch: str) -> None:
     cargo = cargo_bin()
     rustup = cargo.parent / "rustup.exe"
     target = rust_target(arch)
     if rustup.is_file():
         subprocess.run([str(rustup), "target", "add", target], check=True)
     ensure_cargo_c()
-    environment = dict(os.environ)
+    environment = dict(environment)
     pin_rustup_toolchain(environment)
-    environment["PATH"] = str(compiler / "bin") + os.pathsep + str(cargo.parent) + os.pathsep + environment.get("PATH", "")
+    environment["PATH"] = str(cargo.parent) + os.pathsep + environment.get("PATH", "")
     environment["CARGO_TARGET_DIR"] = str(WORK / f"libdovi-{arch}-target")
-    linker = compiler / "bin" / "gcc.exe"
-    environment[f"CARGO_TARGET_{target.replace('-', '_').upper()}_LINKER"] = str(linker)
+    rustflags = environment.get("RUSTFLAGS", "").strip()
+    static_crt = "-C target-feature=+crt-static"
+    environment["RUSTFLAGS"] = (rustflags + " " + static_crt).strip()
     for stale in (prefix / "bin" / "libdovi.dll", prefix / "bin" / "dovi.dll", prefix / "lib" / "dovi.dll"):
         stale.unlink(missing_ok=True)
     subprocess.run(
@@ -418,7 +549,6 @@ def prepare_shaderc_tree(work: pathlib.Path, lock: dict[str, dict]) -> pathlib.P
     if headers_in_tools.exists():
         shutil.rmtree(headers_in_tools)
     shutil.copytree(third_party / "spirv-headers", headers_in_tools)
-    relax_mingw_static_links(shaderc)
     return shaderc
 
 
@@ -430,6 +560,11 @@ def build(arch: str) -> None:
     prefix = prefix_for(arch)
     prefix.mkdir(parents=True, exist_ok=True)
     if is_current(arch):
+        require_native_runtime(prefix / "bin" / "libshaderc_shared.dll")
+        require_native_runtime(prefix / "bin" / "libspirv-cross-c-shared.dll")
+        require_native_runtime(prefix / "bin" / "liblcms2-2.dll")
+        require_native_runtime(prefix / "bin" / "vulkan-1.dll")
+        require_native_runtime(prefix / "bin" / "libdovi.dll")
         print("Restored source-built runtime libraries", arch, flush=True)
         return
 
@@ -440,19 +575,29 @@ def build(arch: str) -> None:
     if not (compiler / "bin" / "gcc.exe").is_file():
         raise RuntimeError("MinGW gcc is missing for " + arch)
     ninja = host_ninja()
+    msvc = msvc_environment(arch)
+    native = native_prefix_for(arch)
+    if native.exists():
+        shutil.rmtree(native)
+    native.mkdir(parents=True, exist_ok=True)
 
     zlib = extract_source(lock["zlib"], work / "zlib")
-    cmake_build(zlib, work / "zlib-build", prefix, compiler, ninja, [])
+    cmake_build(zlib, work / "zlib-mingw-build", prefix, compiler, ninja, [])
     normalize_zlib(prefix)
+    mingw_zlib = prefix / "lib" / "libz.a"
+    if not mingw_zlib.is_file():
+        raise FileNotFoundError("MinGW zlib static library was not installed")
+    saved_zlib = work / "libz.a"
+    shutil.copy2(mingw_zlib, saved_zlib)
     copy_license(zlib, prefix, "zlib")
 
     lcms2 = extract_source(lock["lcms2"], work / "lcms2")
-    cmake_build(
+    cmake_build_msvc(
         lcms2,
         work / "lcms2-build",
-        prefix,
-        compiler,
+        native,
         ninja,
+        msvc,
         [
             "-DLCMS2_BUILD_TOOLS=OFF",
             "-DLCMS2_BUILD_TESTS=OFF",
@@ -465,47 +610,49 @@ def build(arch: str) -> None:
             "-DLCMS2_WITH_FASTFLOAT=ON",
         ],
     )
-    normalize_lcms2(prefix)
-    copy_license(lcms2, prefix, "lcms2")
+    normalize_lcms2(native)
+    require_native_runtime(native / "bin" / "liblcms2-2.dll")
+    copy_license(lcms2, native, "lcms2")
 
     xxhash = extract_source(lock["xxhash"], work / "xxhash")
-    cmake_build(
+    cmake_build_msvc(
         xxhash / "build" / "cmake",
         work / "xxhash-build",
-        prefix,
-        compiler,
+        native,
         ninja,
+        msvc,
         ["-DBUILD_SHARED_LIBS=OFF", "-DXXHASH_BUILD_XXHSUM=OFF"],
     )
-    copy_license(xxhash, prefix, "xxhash")
+    copy_license(xxhash, native, "xxhash")
 
     headers = extract_source(lock["vulkan-headers"], work / "vulkan-headers")
-    cmake_build(headers, work / "vulkan-headers-build", prefix, compiler, ninja, [])
-    copy_license(headers, prefix, "vulkan-headers")
+    cmake_build_msvc(headers, work / "vulkan-headers-build", native, ninja, msvc, [])
+    copy_license(headers, native, "vulkan-headers")
 
     loader = extract_source(lock["vulkan-loader"], work / "vulkan-loader")
-    cmake_build(
+    cmake_build_msvc(
         loader,
         work / "vulkan-loader-build",
-        prefix,
-        compiler,
+        native,
         ninja,
+        msvc,
         [
             "-DBUILD_TESTS=OFF",
             "-DUPDATE_DEPS=OFF",
-            f"-DVulkanHeaders_DIR={prefix / 'share' / 'vulkan' / 'registry'}",
-            f"-DCMAKE_PREFIX_PATH={prefix}",
+            f"-DVulkanHeaders_DIR={native / 'share' / 'vulkan' / 'registry'}",
+            f"-DCMAKE_PREFIX_PATH={native}",
         ],
     )
-    copy_license(loader, prefix, "vulkan-loader")
+    require_native_runtime(native / "bin" / "vulkan-1.dll")
+    copy_license(loader, native, "vulkan-loader")
 
     spirv_cross = extract_source(lock["spirv-cross"], work / "spirv-cross")
-    cmake_build(
+    cmake_build_msvc(
         spirv_cross,
         work / "spirv-cross-build",
-        prefix,
-        compiler,
+        native,
         ninja,
+        msvc,
         [
             "-DSPIRV_CROSS_SHARED=ON",
             "-DSPIRV_CROSS_CLI=OFF",
@@ -514,19 +661,20 @@ def build(arch: str) -> None:
             "-DSPIRV_CROSS_ENABLE_HLSL=ON",
         ],
     )
-    normalize_spirv_cross(prefix)
-    copy_license(spirv_cross, prefix, "spirv-cross")
+    normalize_spirv_cross(native)
+    require_native_runtime(native / "bin" / "libspirv-cross-c-shared.dll")
+    copy_license(spirv_cross, native, "spirv-cross")
 
     shaderc = prepare_shaderc_tree(work, lock)
-    cmake_build(
+    cmake_build_msvc(
         shaderc,
         work / "shaderc-build",
-        prefix,
-        compiler,
+        native,
         ninja,
+        msvc,
         [
             "-DBUILD_SHARED_LIBS=OFF",
-            "-DSHADERC_ENABLE_SHARED_CRT=ON",
+            "-DSHADERC_ENABLE_SHARED_CRT=OFF",
             "-DSHADERC_SKIP_TESTS=ON",
             "-DSHADERC_SKIP_EXAMPLES=ON",
             "-DSHADERC_SKIP_EXECUTABLES=ON",
@@ -535,16 +683,34 @@ def build(arch: str) -> None:
             "-DSPIRV_SKIP_EXECUTABLES=ON",
         ],
     )
-    normalize_shaderc(prefix)
-    copy_license(shaderc, prefix, "shaderc")
-    copy_license(work / "shaderc" / "third_party" / "glslang", prefix, "glslang")
-    copy_license(work / "shaderc" / "third_party" / "spirv-tools", prefix, "spirv-tools")
+    normalize_shaderc(native)
+    require_native_runtime(native / "bin" / "libshaderc_shared.dll")
+    copy_license(shaderc, native, "shaderc")
+    copy_license(work / "shaderc" / "third_party" / "glslang", native, "glslang")
+    copy_license(work / "shaderc" / "third_party" / "spirv-tools", native, "spirv-tools")
+
+    cmake_build_msvc(zlib, work / "zlib-msvc-build", native, ninja, msvc, [])
+    normalize_zlib(native)
+    zlib_dll = first_existing(
+        [
+            native / "bin" / "libz-1.dll",
+            native / "bin" / "libz.dll",
+            native / "bin" / "zlib1.dll",
+        ]
+    )
+    if zlib_dll is None:
+        raise FileNotFoundError("MSVC zlib DLL was not installed")
+    require_native_runtime(zlib_dll)
+    copy_license(zlib, native, "zlib")
 
     libdovi = extract_source(lock["libdovi"], work / "libdovi")
-    build_libdovi(libdovi, prefix, compiler, arch)
-    copy_license(libdovi, prefix, "libdovi")
-    copy_license(libdovi / "dolby_vision", prefix, "libdovi")
+    build_libdovi(libdovi, native, msvc, arch)
+    require_native_runtime(native / "bin" / "libdovi.dll")
+    copy_license(libdovi, native, "libdovi")
+    copy_license(libdovi / "dolby_vision", native, "libdovi")
 
+    merge_tree(native, prefix)
+    shutil.copy2(saved_zlib, prefix / "lib" / "libz.a")
     stamp_path(prefix).write_text(build_key() + "\n", encoding="ascii")
     print("Built runtime libraries from tagged sources", arch, flush=True)
 

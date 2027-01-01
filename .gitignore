@@ -2,6 +2,7 @@ src/build/
 /build/
 src/deps/packages/
 src/deps/msys/
+src/deps/native/
 src/PotPlayer-Testbuild/
 src/last-*.log
 src/tools-runtime/
