@@ -11,7 +11,7 @@
     "package": "MPC Video Renderer",
     "folder": "mpcvr",
     "repository": "https://github.com/bryanzim/VideoRenderer.git",
-    "commit": "0c67f755675355c9528f9862d70e482ffd5316c9",
+    "commit": "efe41aab96c4118c94dd8f9959bdfd3767dbc6c2",
     "use": "Reference for Tests/compare_renderers.py only; built from our fork and never packaged",
     "license": "GPL-3.0-or-later"
   }

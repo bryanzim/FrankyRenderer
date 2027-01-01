@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   windows:
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 120
     env:
       # proc-macro2 ships rust-toolchain.toml requesting rust-src. Pinning the
@@ -71,7 +71,7 @@ jobs:
             src/build/libplacebo-runtime
             src/build/ffmpeg-runtime
             src/build/runtime-libs
-          key: windows-libplacebo-${{ hashFiles('src/deps/*lock.json', 'src/deps/patches/libplacebo/*.patch', 'src/Tools/build_libplacebo.py', 'src/Tools/build_ffmpeg.py', 'src/Tools/build_runtime.py', 'src/Tools/fetch_dependencies.py') }}
+          key: windows-2025-libplacebo-${{ hashFiles('src/deps/*lock.json', 'src/deps/patches/libplacebo/*.patch', 'src/Tools/build_libplacebo.py', 'src/Tools/build_ffmpeg.py', 'src/Tools/build_runtime.py', 'src/Tools/fetch_dependencies.py') }}
       - name: Restore verified dependencies
         run: |
           python src/Tools/fetch_dependencies.py
