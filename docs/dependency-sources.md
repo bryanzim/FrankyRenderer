@@ -14,7 +14,7 @@ libplacebo is built from our fork. FFmpeg, LAV Filters and MPC Video Renderer al
 
   Built only for local playback checks. Not packaged.
 
-- [MPC Video Renderer, commit 0c67f7556753](https://github.com/bryanzim/VideoRenderer/tree/0c67f755675355c9528f9862d70e482ffd5316c9)
+- [MPC Video Renderer, commit efe41aab96c4](https://github.com/bryanzim/VideoRenderer/tree/efe41aab96c4118c94dd8f9959bdfd3767dbc6c2)
 
   Built only as the comparison reference. Not packaged.
 
